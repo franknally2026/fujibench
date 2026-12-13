@@ -521,12 +521,19 @@ static void pia_eval(net_sim_t *s, sim_part_t *p) {
 
     int ca2 = pia6520_ca2_out(pia);
     int cb2 = pia6520_cb2_out(pia);
-    pin_out(s, p, 39, ca2 < 0 ? DRV_Z : DRV_BIT(ca2));
+    /* CA2 has a pull-up inside the chip like port A: as an input it reads high */
+    pin_out(s, p, 39, ca2 < 0 ? DRV_PULLUP : DRV_BIT(ca2));
     pin_out(s, p, 19, cb2 < 0 ? DRV_Z : DRV_BIT(cb2));
     pin_out(s, p, 38, pia6520_irqa(pia) ? DRV_LO : DRV_Z);
     pin_out(s, p, 37, pia6520_irqb(pia) ? DRV_LO : DRV_Z);
 
     ic_drive_bus_cached(s, p, pia_data_pins, 8, pia->out_data, pia->out_en, &a->cache_pia_data);
+}
+
+/* The PIA's control line and IRQ outputs, packed, to see whether a CA1/CB1/CA2/CB2 edge moved them. */
+static int pia_ctl_pins(const pia6520_t *pia) {
+    return (pia6520_ca2_out(pia) + 1) | ((pia6520_cb2_out(pia) + 1) << 2) |
+           (pia6520_irqa(pia) << 4) | (pia6520_irqb(pia) << 5);
 }
 
 static const ic_type_t IC_PIA6520 = {
@@ -2123,8 +2130,10 @@ static void run_pin(atari800_t *a, int cycles) {
                 pia6520_reset(&a->pia);
                 net_sim_mark_dirty(s, a->p_pia);
             } else {
+                int ctl = pia_ctl_pins(&a->pia);
                 pia6520_edges(&a->pia, pin_in(s, p_pia, 40), pin_in(s, p_pia, 39),
                               pin_in(s, p_pia, 18), pin_in(s, p_pia, 19));
+                if (pia_ctl_pins(&a->pia) != ctl) net_sim_mark_dirty(s, a->p_pia);
                 bool pia_sel = !pin_in(s, p_pia, 23) && pin_in(s, p_pia, 22) &&
                                pin_in(s, p_pia, 24) && pin_in(s, p_pia, 25);
                 if (pia_sel && pin_in(s, p_pia, 21)) {

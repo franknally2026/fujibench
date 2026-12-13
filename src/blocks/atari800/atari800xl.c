@@ -595,8 +595,10 @@ static void xl_run_pin(atari800_t *a, int cycles) {
                 pia6520_reset(&a->pia);
                 net_sim_mark_dirty(s, a->p_pia);
             } else {
+                int ctl = pia_ctl_pins(&a->pia);
                 pia6520_edges(&a->pia, pin_in(s, p_pia, 40), pin_in(s, p_pia, 39),
                               pin_in(s, p_pia, 18), pin_in(s, p_pia, 19));
+                if (pia_ctl_pins(&a->pia) != ctl) net_sim_mark_dirty(s, a->p_pia);
                 bool pia_sel = !pin_in(s, p_pia, 23) && pin_in(s, p_pia, 22) &&
                                pin_in(s, p_pia, 24) && pin_in(s, p_pia, 25);
                 if (pia_sel && pin_in(s, p_pia, 21)) {

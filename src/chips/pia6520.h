@@ -17,6 +17,7 @@ typedef struct {
     uint8_t irqb1, irqb2;
     uint8_t ca1_prev, cb1_prev;
     uint8_t ca2_in_prev, cb2_in_prev;
+    uint8_t ca2_edge;       /* CA2 level the edge detector last took */
     uint8_t ca2_pulse, cb2_pulse;
     bool    out_en;
     uint8_t out_data;
