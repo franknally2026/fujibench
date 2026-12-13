@@ -13,42 +13,29 @@ void pokey_reset(pokey_t *pk) {
     memcpy(targets, pk->pot_target, 8);
     memset(pk, 0, sizeof(*pk));
     memcpy(pk->pot_target, targets, 8);
-    pk->irqst  = 0xF7;   /* bit 3 low: the transmitter is idle (Altirra resets IRQST to $F7) */
+    pk->irqst  = 0xFF;   /* bit 3 is not stored: it reads the idle output shifter */
     pk->skstat = 0xFF;
     pk->allpot = 0x00;
-    pk->poly17 = 0x1FFFFu;
-    pk->poly9  = 0x1FFu;
+    pk->poly  = 0x1FFFFu;    /* the zeroed register initialization mode leaves */
+    pk->poly4 = 0;
+    pk->poly5 = 0;
+    pk->sout_data = 1;
     pk->sod_level = 1;
-    pk->sid_prev  = 1;
+    pk->sid = 1;
     pk->break_prev = false;
     for (int i = 0; i < 8; i++) pk->pot[i] = 228;
 }
 
+/* Latch an interrupt in IRQST (active low) if it is enabled in IRQEN. */
 static void pokey_assert_irq(pokey_t *pk, uint8_t mask) {
-    if (pk->irqen & mask) {
-        /* Bit 3 (serial out complete) is a level status rather than sticky latch,
-         * all other enabled bits latch low in IRQST until cleared via IRQEN. */
+    if (pk->irqen & mask)
         pk->irqst &= (uint8_t)~mask;
-    }
 }
 
-static void pokey_reload_timers(pokey_t *pk) {
-    if (pk->audctl & 0x10) {
-        uint16_t p12 = (uint16_t)pk->audf[0] | ((uint16_t)pk->audf[1] << 8);
-        pk->cnt[0] = pk->audf[0];
-        pk->cnt[1] = p12;
-    } else {
-        pk->cnt[0] = pk->audf[0];
-        pk->cnt[1] = pk->audf[1];
-    }
-    if (pk->audctl & 0x08) {
-        uint16_t p34 = (uint16_t)pk->audf[2] | ((uint16_t)pk->audf[3] << 8);
-        pk->cnt[2] = pk->audf[2];
-        pk->cnt[3] = p34;
-    } else {
-        pk->cnt[2] = pk->audf[2];
-        pk->cnt[3] = pk->audf[3];
-    }
+/* IRQST as read: bit 3 (serial output complete) is no latch but is low whenever the output
+ * shifter is idle, whatever IRQEN says. */
+static uint8_t pokey_irqst(const pokey_t *pk) {
+    return (uint8_t)((pk->irqst & ~0x08) | (pk->sout_bits ? 0x08 : 0));
 }
 
 /* Step keyboard scanner at 15.7 kHz (once every 114 PHI2 cycles).
@@ -222,31 +209,149 @@ static void pokey_step_kscan(pokey_t *pk, int kr1, int kr2) {
     pk->kscan = (pk->kscan + 1) & 0x3F;
 }
 
-static void pokey_fire_channel(pokey_t *pk, int ch) {
-    pk->out_ff[ch] ^= 1;
-    if (ch == 0) pokey_assert_irq(pk, 0x01);
-    else if (ch == 1) pokey_assert_irq(pk, 0x02);
-    else if (ch == 3) pokey_assert_irq(pk, 0x04);
+/* Rising edge of the output clock: shift the next bit out, or once the stop bit has been sent
+ * (or the shifter is idle) load a byte waiting in SEROUT. A load drives the start bit and
+ * asserts serial output ready; with nothing to load the shifter idles, which is the serial
+ * output complete status. */
+static void pokey_serout_edge(pokey_t *pk) {
+    if (pk->sout_bits > 1) {
+        pk->sout_data = (uint8_t)(pk->sout_shift & 1u);
+        pk->sout_shift >>= 1;
+        pk->sout_bits--;
+        return;
+    }
+    pk->sout_bits = 0;
+    if (pk->serout_valid) {
+        pk->serout_valid = false;
+        pk->sout_shift = (uint16_t)(pk->serout | 0x100u);   /* data bits LSB first, stop bit */
+        pk->sout_data = 0;                                    /* start bit */
+        pk->sout_bits = 10;
+        pokey_assert_irq(pk, 0x10);
+    }
+}
+
+/* Falling edge of the input clock: sample SID. A 0 while waiting starts a byte; the tenth
+ * sample is the stop bit, which loads SERIN, flags a framing error if it is 0 and an overrun if
+ * the serial input ready interrupt is still pending, and asserts it again. */
+static void pokey_serin_edge(pokey_t *pk, int sid) {
+    if (pk->sin_bits == 0) {
+        if (sid) return;
+        pk->sin_bits = 1;
+        pk->sin_shift = 0;
+        pk->skstat &= (uint8_t)~0x02;   /* shifter busy */
+        return;
+    }
+    if (pk->sin_bits < 9) {
+        if (sid) pk->sin_shift |= (uint16_t)(1u << (pk->sin_bits - 1));
+        pk->sin_bits++;
+        return;
+    }
+    pk->sin_bits = 0;
+    pk->skstat |= 0x02;
+    if (!sid) pk->skstat &= (uint8_t)~0x80;
+    if (!(pk->irqst & 0x20)) pk->skstat &= (uint8_t)~0x20;
+    pk->serin = (uint8_t)pk->sin_shift;
+    pokey_assert_irq(pk, 0x20);
+}
+
+/* Programmable timers 1..4. A counter that is clocked at $00 underflows (and goes on
+ * counting down from $FF). The underflow passes through three stages before it comes out
+ * as the timer's output pulse, which reloads the counter from AUDF, toggles the audio
+ * flip-flop and clocks a linked high timer and the serial port; the IRQST latch follows
+ * one cycle later. A clocked 8-bit timer thus has a period of AUDF+4 cycles, a linked
+ * 16-bit pair AUDF+7. STIMER reloads every counter three cycles after the write, two-tone
+ * resync reloads timers 1+2 two cycles after the pulse that caused it, and asynchronous
+ * receive holds timers 3+4 in reload while it waits for a start bit; any of these cancels
+ * the underflows still on their way to the output. */
+static unsigned pokey_timers(pokey_t *pk, bool hold34, bool base) {
+    pk->ufl = (pk->ufl << 1) & 0xFEFEFEFEu;     /* a byte's top bit does not carry into the next */
+    pk->stimer = (uint8_t)(pk->stimer << 1);
+    pk->resync = (uint8_t)(pk->resync << 1);
+
+    bool link12 = (pk->audctl & 0x10) != 0, link34 = (pk->audctl & 0x08) != 0;
+    bool stim = (pk->stimer & 0x08) != 0;
+    unsigned reload = stim ? 0x0Fu : 0u;
+    if (pk->resync & 0x04) reload |= 0x03u;
+    if (hold34) reload |= 0x0Cu;
+    if (reload) {
+        static const uint32_t lanes[16] = {
+            0x00000000u, 0x000000FFu, 0x0000FF00u, 0x0000FFFFu, 0x00FF0000u, 0x00FF00FFu, 0x00FFFF00u, 0x00FFFFFFu,
+            0xFF000000u, 0xFF0000FFu, 0xFF00FF00u, 0xFF00FFFFu, 0xFFFF0000u, 0xFFFF00FFu, 0xFFFFFF00u, 0xFFFFFFFFu };
+        pk->ufl &= ~(lanes[reload] & 0x0E0E0E0Eu);
+    }
+    if (stim)
+        for (int i = 0; i < 4; i++) pk->out_ff[i] = 1;
+
+    uint32_t u = pk->ufl;
+    if (u & 0x10101010u) {
+        if (u & 0x00000010u) pokey_assert_irq(pk, 0x01);
+        if (u & 0x00001000u) pokey_assert_irq(pk, 0x02);
+        if (u & 0x10000000u) pokey_assert_irq(pk, 0x04);
+    }
+
+    unsigned out = ((u >> 3) & 1u) | ((u >> 10) & 2u) | ((u >> 17) & 4u) | ((u >> 24) & 8u);
+    if (out)
+        for (int i = 0; i < 4; i++)
+            if (out & (1u << i)) pk->out_ff[i] ^= 1;
+    /* In a linked pair only the high timer's pulse reloads, and it reloads both counters. */
+    if (out & 2u) reload |= link12 ? 0x03u : 0x02u;
+    if ((out & 1u) && !link12) reload |= 0x01u;
+    if (out & 8u) reload |= link34 ? 0x0Cu : 0x08u;
+    if ((out & 4u) && !link34) reload |= 0x04u;
+
+    unsigned clk = ((pk->audctl & 0x40) || base ? 1u : 0u) |
+                   (link12 ? (out & 1u) << 1 : base ? 2u : 0u) |
+                   ((pk->audctl & 0x20) || base ? 4u : 0u) |
+                   (link34 ? (out & 4u) << 1 : base ? 8u : 0u);
+    if (reload | clk) {
+        for (int i = 0; i < 4; i++) {
+            if (reload & (1u << i)) {
+                pk->cnt[i] = pk->audf[i];
+            } else if (clk & (1u << i)) {
+                if (pk->cnt[i] == 0) pk->ufl |= 1u << (i * 8);
+                pk->cnt[i]--;
+            }
+        }
+    }
+    return out;
 }
 
 void pokey_phi2_tick(pokey_t *pk, int kr1, int kr2, int sid_pin) {
     int sid = sid_pin ? 1 : 0;
+    bool init = !(pk->skctl & 0x03);
 
-    /* Advance 17-bit (x^17 + x^12 + 1) and 9-bit (x^9 + x^4 + 1) LFSRs unless in init mode. */
-    if (!(pk->skctl & 0x03)) {
-        pk->poly17 = 0x1FFFFu;
-        pk->poly9  = 0x1FFu;
+    /* Noise generators, one bit per machine cycle. The 9/17-bit register (1+x4+x9 or
+     * 1+x12+x17) shifts right as RANDOM sees it from its input at bit 16, through RANDOM
+     * (bits 8-15), to bit 8 or bit 0; the 4-bit (1+x3+x4) and 5-bit (1+x3+x5) registers shift
+     * right with XNOR feedback. Initialization mode shifts the reset value in instead of the
+     * feedback, so RANDOM reads $FF nine cycles after entering it and the rest of the register
+     * is clear eight cycles later. */
+    bool short9 = (pk->audctl & 0x80) != 0;
+    if (init) {
+        pk->poly  = (pk->poly >> 1) | 0x10000u;
+        pk->poly4 = (uint8_t)(pk->poly4 >> 1);
+        pk->poly5 = (uint8_t)(pk->poly5 >> 1);
     } else {
-        uint32_t fb17 = ((pk->poly17 >> 16) ^ (pk->poly17 >> 11)) & 1u;
-        pk->poly17 = ((pk->poly17 << 1) | fb17) & 0x1FFFFu;
-        uint32_t fb9  = ((pk->poly9 >> 8) ^ (pk->poly9 >> 3)) & 1u;
-        pk->poly9  = ((pk->poly9 << 1) | fb9) & 0x1FFu;
+        uint32_t fb = short9 ? ((pk->poly >> 8) ^ (pk->poly >> 13)) & 1u
+                             : (pk->poly ^ (pk->poly >> 5)) & 1u;
+        pk->poly = (pk->poly >> 1) | (fb << 16);
+        uint8_t fb4 = (uint8_t)(~(pk->poly4 ^ (pk->poly4 >> 1)) & 1u);
+        pk->poly4 = (uint8_t)((pk->poly4 >> 1) | (fb4 << 3));
+        uint8_t fb5 = (uint8_t)(~(pk->poly5 ^ (pk->poly5 >> 2)) & 1u);
+        pk->poly5 = (uint8_t)((pk->poly5 >> 1) | (fb5 << 4));
     }
 
-    /* Base clock dividers: 64 kHz (/28) and 15.7 kHz (/114). */
+    /* Base clocks: 64 kHz (/28) and 15 kHz (/114). Initialization mode holds both in their
+     * reset state, which is partway through their cycles: they leave it the cycle after the
+     * SKCTL write that ends initialization mode and pulse 19 and 78 cycles later. */
     bool tick64 = false, tick15 = false;
-    if (++pk->div64_cnt >= 28) { pk->div64_cnt = 0; tick64 = true; }
-    if (++pk->div15_cnt >= 114) { pk->div15_cnt = 0; tick15 = true; }
+    if (init) {
+        pk->div64_cnt = 28 - 1 - (1 + 19);
+        pk->div15_cnt = 114 - 1 - (1 + 78);
+    } else {
+        if (++pk->div64_cnt >= 28) { pk->div64_cnt = 0; tick64 = true; }
+        if (++pk->div15_cnt >= 114) { pk->div15_cnt = 0; tick15 = true; }
+    }
 
     /* Step keyboard scanner and pot counters at 15.7 kHz (or fast pot mode at 1.79 MHz). */
     if (tick15)
@@ -268,148 +373,62 @@ void pokey_phi2_tick(pokey_t *pk, int kr1, int kr2, int sid_pin) {
         }
     }
 
-    /* Programmable timers 1..4 */
-    bool base_tick = (pk->audctl & 0x01) ? tick15 : tick64;
+    /* Each timer is a bit (timer n = bit n) of the masks below and a byte of ufl. Most cycles
+     * nothing is on its way through the delay lines and no counter is clocked or reloaded: then
+     * the timers have nothing to do. */
+    bool hold34 = (pk->skctl & 0x10) && pk->sin_bits == 0 && sid;
+    bool base = (pk->audctl & 0x01) ? tick15 : tick64;
+    unsigned out = 0;
+    if (pk->ufl | pk->stimer | pk->resync || hold34 || base || (pk->audctl & 0x60))
+        out = pokey_timers(pk, hold34, base);
 
-    /* Channels 1 & 2 */
-    if (pk->audctl & 0x10) {
-        /* 16-bit linked 1+2 */
-        bool clk = (pk->audctl & 0x40) ? true : base_tick;
-        if (clk) {
-            if (pk->cnt[1] == 0) {
-                pk->cnt[1] = (uint16_t)pk->audf[0] | ((uint16_t)pk->audf[1] << 8);
-                pokey_fire_channel(pk, 1);
-            } else {
-                if ((pk->cnt[1] & 0xFF) == 0) pokey_fire_channel(pk, 0);
-                pk->cnt[1]--;
-            }
-        }
-    } else {
-        bool clk0 = (pk->audctl & 0x40) ? true : base_tick;
-        if (clk0) {
-            if (pk->cnt[0] == 0) { pk->cnt[0] = pk->audf[0]; pokey_fire_channel(pk, 0); }
-            else pk->cnt[0]--;
-        }
-        if (base_tick) {
-            if (pk->cnt[1] == 0) { pk->cnt[1] = pk->audf[1]; pokey_fire_channel(pk, 1); }
-            else pk->cnt[1]--;
-        }
-    }
-
-    /* Channels 3 & 4. In asynchronous receive mode (SKCTL bit 4) they are held at their reload
-     * values, with no output pulses, while the receiver waits for a start bit, and run only
-     * while a byte comes in. This gating is what makes the SIO loading beeps. (Matches the
-     * FPGA POKEY, pokey.vhdl async_serial_reset, and Altirra, pokey.cpp "clock only runs
-     * if receiving".) */
-    if ((pk->skctl & 0x10) && pk->serin_bits == 0 && sid) {
-        if (pk->audctl & 0x08) {
-            pk->cnt[3] = (uint16_t)pk->audf[2] | ((uint16_t)pk->audf[3] << 8);
-        } else {
-            pk->cnt[2] = pk->audf[2];
-            pk->cnt[3] = pk->audf[3];
-        }
-    } else if (pk->audctl & 0x08) {
-        /* 16-bit linked 3+4 */
-        bool clk = (pk->audctl & 0x20) ? true : base_tick;
-        if (clk) {
-            if (pk->cnt[3] == 0) {
-                pk->cnt[3] = (uint16_t)pk->audf[2] | ((uint16_t)pk->audf[3] << 8);
-                pokey_fire_channel(pk, 3);
-            } else {
-                if ((pk->cnt[3] & 0xFF) == 0) pokey_fire_channel(pk, 2);
-                pk->cnt[3]--;
-            }
-        }
-    } else {
-        bool clk2 = (pk->audctl & 0x20) ? true : base_tick;
-        if (clk2) {
-            if (pk->cnt[2] == 0) { pk->cnt[2] = pk->audf[2]; pokey_fire_channel(pk, 2); }
-            else pk->cnt[2]--;
-        }
-        if (base_tick) {
-            if (pk->cnt[3] == 0) { pk->cnt[3] = pk->audf[3]; pokey_fire_channel(pk, 3); }
-            else pk->cnt[3]--;
-        }
-    }
-
-    /* Compute live SIO bit period from POKEY Channel 3+4 timer (AUDF3/4):
-     * At 19,200 baud (OS default: AUDF3=$28, AUDF4=$00, AUDCTL=$28 -> period = 2*(40+7) = 94 PHI2 cycles). */
-    int bit_cycles = 94;
-    if (pk->audctl & 0x08) {
-        int reload = (int)pk->audf[2] | ((int)pk->audf[3] << 8);
-        int p = 2 * (reload + 7);
-        if (p >= 14 && p <= 8000) bit_cycles = p;
-    }
-
-    /* 1. Asynchronous 10-bit 8N1 Serial Transmitter on SOD (pin 28):
-     *    Frame = start bit (0), 8 data bits LSB-first, stop bit (1). */
-    if (pk->serout_bits > 0) {
-        if (--pk->serout_timer <= 0) {
-            pk->serout_timer = bit_cycles;
-            pk->sod_level = (uint8_t)(pk->serout_shift & 1u);
-            pk->serout_shift >>= 1;
-            if (--pk->serout_bits == 0) {
-                pk->sod_level = 1;
-                if (pk->serout_has_pending) {
-                    pk->serout_shift = (uint16_t)(((uint16_t)pk->serout_pending << 1) | 0x0200u);
-                    pk->serout_has_pending = false;
-                    pk->serout_bits = 10;
-                    pk->sod_level = 0; /* start bit of back-to-back byte. */
-                    pk->serout_shift >>= 1;
-                    pokey_assert_irq(pk, 0x10); /* serial out data needed */
-                } else {
-                    /* Serial output complete: IRQST bit 3 follows the transmitter whatever IRQEN
-                     * says (Altirra pokey.cpp OnSerialOutputTick: "bit 3 is special and doesn't
-                     * get cleared by IRQEN"). Loaders poll it with the interrupt masked. */
-                    pk->irqst &= (uint8_t)~0x08;
-                }
-            }
-        }
-    }
-
-    /* 2. Asynchronous 10-bit 8N1 Serial Receiver on SID (pin 24 -> J115.9 -> J201.9 -> J204.3.):
-     *    Detects falling start-bit edge (1 -> 0), samples mid-bit across 8 data bits + stop bit,
-     *    loads SERIN ($D20D), updates SKSTAT framing/busy bits, and fires IRQ bit 5 (0x20). */
-    if (!(pk->skctl & 0x03)) {
-        pk->serin_bits = 0;
+    /* Serial port. SKCTL bits 4-6 pick the clocks (external, timer 4 or timer 2 for output;
+     * external or timer 4 for input); %000 also resets both clock flip-flops. Initialization
+     * mode resets the shifters' state machines and the SEROUT valid flip-flop but leaves the
+     * bit on the output. While asynchronous receive waits for a start bit, the input clock is
+     * preset so that the first timer 4 pulse samples the start bit. The clock flip-flops see
+     * a timer's pulse three cycles after its output (age 6 of the underflow). */
+    uint8_t mode = (uint8_t)((pk->skctl >> 4) & 7);
+    if (mode == 0) pk->sout_clk = pk->sin_clk = 0;
+    if (hold34) pk->sin_clk = 1;
+    if (init) {
+        pk->sout_bits = 0;
+        pk->serout_valid = false;
+        pk->sin_bits = 0;
         pk->skstat |= 0x02;
-    } else if (pk->serin_bits == 0) {
-        if (pk->sid_prev && !sid) {
-            /* Start bit falling edge: sample center of start bit after 0.5 bit time */
-            pk->serin_bits  = 10;
-            pk->serin_timer = bit_cycles / 2;
-            pk->serin_shift = 0;
-            pk->skstat &= (uint8_t)~0x02; /* serial input busy (active low) */
+    } else if (pk->ufl & 0x40004000u) {        /* a timer 2 or 4 pulse reaches the clocks */
+        bool t2 = (pk->ufl & 0x00004000u) != 0, t4 = (pk->ufl & 0x40000000u) != 0;
+        bool oclk = (mode >= 6) ? t2 : (mode >= 2) ? t4 : false;
+        bool iclk = (mode != 0 && mode != 4) ? t4 : false;
+        if (oclk) {
+            pk->sout_clk ^= 1;
+            if (pk->sout_clk) pokey_serout_edge(pk);
         }
-    } else {
-        if (--pk->serin_timer <= 0) {
-            if (pk->serin_bits == 10) {
-                /* Verify start bit is still low at mid-bit */
-                if (sid) {
-                    pk->serin_bits = 0;
-                    pk->skstat |= 0x02;
-                } else {
-                    pk->serin_bits = 9;
-                    pk->serin_timer = bit_cycles;
-                }
-            } else if (pk->serin_bits > 1) {
-                /* Sample data bits 0..7 (LSB first) */
-                int bit_idx = 9 - pk->serin_bits;
-                if (sid) pk->serin_shift |= (uint16_t)(1u << bit_idx);
-                pk->serin_bits--;
-                pk->serin_timer = bit_cycles;
-            } else {
-                /* Stop bit (bit 9): must be HIGH (1), otherwise set SKSTAT bit 7 framing error (0). */
-                pk->serin_bits = 0;
-                pk->skstat |= 0x02; /* serial input idle */
-                if (!sid) pk->skstat &= (uint8_t)~0x80;
-                if (!(pk->irqst & 0x20)) pk->skstat &= (uint8_t)~0x20; /* overrun */
-                pk->serin = (uint8_t)(pk->serin_shift & 0xFFu);
-                pokey_assert_irq(pk, 0x20); /* serial input data ready IRQ. */
-            }
+        if (iclk) {
+            pk->sin_clk ^= 1;
+            if (!pk->sin_clk) pokey_serin_edge(pk, sid);
         }
     }
-    pk->sid_prev = (uint8_t)sid;
+
+    /* Two-tone mode: timer 2 pulses, and timer 1 pulses while the data bit is a 1 (not with
+     * force break), toggle the output flip-flop and resync timers 1+2. Leaving two-tone mode
+     * resets the flip-flop. */
+    if (pk->skctl & 0x08) {
+        bool mark = pk->sout_data && !(pk->skctl & 0x80);
+        if (((out & 1u) && mark) || (out & 2u)) {
+            pk->two_tone ^= 1;
+            pk->resync |= 1;
+        }
+        pk->sod_level = pk->two_tone;
+    } else {
+        pk->two_tone = 0;
+        pk->sod_level = (pk->skctl & 0x80) ? 0 : pk->sout_data;
+    }
+    pk->sid = (uint8_t)sid;
+
+    /* The /IRQ output asserts once an enabled IRQST bit has been low for two cycles, and
+     * releases as soon as none is. */
+    pk->irq_out = (uint8_t)((pk->irq_out << 1) | ((pk->irqen & (uint8_t)~pokey_irqst(pk)) != 0));
 }
 
 uint8_t pokey_read(const pokey_t *pk, uint8_t addr) {
@@ -419,11 +438,11 @@ uint8_t pokey_read(const pokey_t *pk, uint8_t addr) {
     case 0x08: return pk->allpot;
     case 0x09: return pk->kbcode;
     case 0x0A: /* RANDOM */
-        if (!(pk->skctl & 0x03)) return 0xFF;
-        return (pk->audctl & 0x80) ? (uint8_t)(~pk->poly9 & 0xFF) : (uint8_t)(~pk->poly17 & 0xFF);
+        return (uint8_t)(pk->poly >> 8);
     case 0x0D: return pk->serin;
-    case 0x0E: return pk->irqst;
-    case 0x0F: return pk->skstat;
+    case 0x0E: return pokey_irqst(pk);
+    case 0x0F: /* SKSTAT; bit 4 reads the SID pin directly */
+        return (uint8_t)((pk->skstat & ~0x10) | (pk->sid ? 0x10 : 0));
     default:   return 0xFF;
     }
 }
@@ -441,7 +460,7 @@ void pokey_write(pokey_t *pk, uint8_t addr, uint8_t data) {
     case 0x07: pk->audc[3] = data; break;
     case 0x08: pk->audctl  = data; break;
     case 0x09: /* STIMER */
-        pokey_reload_timers(pk);
+        pk->stimer |= 1;
         break;
     case 0x0A: /* SKRES */
         pk->skstat |= 0xE0;
@@ -452,40 +471,17 @@ void pokey_write(pokey_t *pk, uint8_t addr, uint8_t data) {
         pk->allpot = 0xFF;
         for (int i = 0; i < 8; i++) pk->pot[i] = 0;
         break;
-    case 0x0D: /* SEROUT */
-        pk->irqst |= 0x08;  /* clear transmit-complete while busy */
-        if (pk->serout_bits == 0) {
-            int bc = 94;
-            if (pk->audctl & 0x08) {
-                int reload = (int)pk->audf[2] | ((int)pk->audf[3] << 8);
-                int p = 2 * (reload + 7);
-                if (p >= 14 && p <= 8000) bc = p;
-            }
-            /* 10-bit 8N1 frame: bit 0 = start(0), bits 1..8 = data, bit 9 = stop(1) */
-            uint16_t frame = (uint16_t)(((uint16_t)data << 1) | 0x0200u);
-            pk->sod_level = 0;          /* output start bit immediately. */
-            pk->serout_shift = frame >> 1;
-            pk->serout_bits = 10;
-            pk->serout_timer = bc;
-            pokey_assert_irq(pk, 0x10); /* shift reg loaded -> SEROUT buffer ready for next byte */
-        } else {
-            pk->serout_pending = data;
-            pk->serout_has_pending = true;
-        }
+    case 0x0D: /* SEROUT: held until the output shifter's next clock edge loads it */
+        pk->serout = data;
+        pk->serout_valid = true;
         break;
     case 0x0E: /* IRQEN */
         pk->irqen = data;
-        /* Disabled IRQ bits in IRQEN immediately force their IRQST bits high (1 = inactive),
-         * except bit 3, which only reports the transmitter (Altirra: mIRQST |= ~value & 0xF7). */
-        pk->irqst |= (uint8_t)(~data & 0xF7);
+        /* Disabled interrupts are held inactive in IRQST (bit 3 is not a latch). */
+        pk->irqst |= (uint8_t)~data;
         break;
     case 0x0F: /* SKCTL */
         pk->skctl = data;
-        if (!(data & 0x03)) {
-            pk->serout_bits = 0;
-            pk->serout_has_pending = false;
-            pk->sod_level = 1;
-        }
         break;
     default:
         break;
@@ -493,15 +489,17 @@ void pokey_write(pokey_t *pk, uint8_t addr, uint8_t data) {
 }
 
 bool pokey_irq_asserted(const pokey_t *pk) {
-    return (pk->irqen & (uint8_t)~pk->irqst) != 0;   /* bit 3 is status only until enabled */
+    return (pk->irq_out & 0x03) == 0x03;
 }
 
 int pokey_audio_level(const pokey_t *pk) {
     int sum = 0;
-    uint32_t p17 = pk->poly17 & 1u;
-    uint32_t p9  = pk->poly9 & 1u;
-    uint32_t p4  = (pk->poly17 >> 3) & 1u;
-    uint32_t p5  = (pk->poly17 >> 4) & 1u;
+    /* Audio takes the 9/17-bit noise from the right end of RANDOM (bit 8), uninverted. In
+     * initialization mode the 4-bit and 9/17-bit noise is a constant 0, the 5-bit a constant 1. */
+    bool init = !(pk->skctl & 0x03);
+    uint32_t pn  = init ? 0 : (~pk->poly >> 8 & 1u);
+    uint32_t p4  = init ? 0 : (pk->poly4 & 1u);
+    uint32_t p5  = init ? 1 : (pk->poly5 & 1u);
     for (int ch = 0; ch < 4; ch++) {
         uint8_t c = pk->audc[ch];
         int vol = c & 0x0F;
@@ -516,7 +514,7 @@ int pokey_audio_level(const pokey_t *pk) {
         if (!(dist & 1) && !p5) gate = 0;
         uint32_t sig = pk->out_ff[ch];
         switch (dist >> 1) {
-        case 0: sig &= (pk->audctl & 0x80) ? p9 : p17; break;
+        case 0: sig &= pn; break;
         case 1:
         case 3: sig &= p4; break;
         case 2: break; /* pure square wave. */

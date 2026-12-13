@@ -134,6 +134,7 @@ typedef struct atari800 {
     bool        fast_active;        /* currently running the fast path */
     bool        healthy;            /* no faults, no pulled parts (recomputed on rebuild) */
     bool        fast_cpu_clock;     /* 6502 gets a clock this cycle (last cycle was not DMA) */
+    bool        fast_pokey_irq;     /* POKEY /IRQ as its pin showed it before last cycle's writes */
     uint8_t    *fram;               /* 48K RAM image while the fast path runs */
     uint8_t     kgrid[8];           /* pressed keys: bit c of row r */
     uint8_t     kmod_rows;          /* rows whose SHIFT/CTRL/BREAK key is held */

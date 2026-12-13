@@ -1844,7 +1844,7 @@ static void run_fast(atari800_t *a, int cycles) {
         a->cpu_ticked = false;
         if (a->fast_cpu_clock) {
             uint64_t pins = a->cpu_pins & ~(M6502_IRQ | M6502_NMI | M6502_RDY);
-            if (pokey_irq_asserted(&a->pokey) || pia6520_irqa(&a->pia) || pia6520_irqb(&a->pia))
+            if (a->fast_pokey_irq || pia6520_irqa(&a->pia) || pia6520_irqb(&a->pia))
                 pins |= M6502_IRQ;
             if (an->nmi_pulse) pins |= M6502_NMI;
             if (an->wsync_halt) pins |= M6502_RDY;
@@ -1917,6 +1917,10 @@ static void run_fast(atari800_t *a, int cycles) {
             rd_val = gtia_read(&a->gtia, (uint8_t)(addr & 0x1F), fast_trig_pins(a), fast_consol_pins(a));
         fast_video(a, cols1, an->scan_y, an->cycle_x * 2 + 1);
 
+        /* POKEY's /IRQ pin settles before the end of PHI2, so the 6502 sees what POKEY's
+         * writes and tick change here only a cycle later (as on the pin-level path). */
+        a->fast_pokey_irq = pokey_irq_asserted(&a->pokey);
+
         /* end of PHI2: register and RAM writes, then POKEY's tick */
         if (cpu_wr && io_ok) {
             uint8_t d = M6502_GET_DATA(a->cpu_pins);
@@ -1966,7 +1970,7 @@ static void run_fast(atari800_t *a, int cycles) {
             b.flags = (uint8_t)(((dma || cpu_rd) ? LB_READ : 0) | (dma ? LB_DMA : 0) |
                                 /* a stalled fetch keeps its pins until the cycle it completes on */
                                 ((!dma && (a->cpu_pins & M6502_SYNC)) ? LB_SYNC : 0) |
-                                ((pokey_irq_asserted(&a->pokey) || pia6520_irqa(&a->pia) || pia6520_irqb(&a->pia)) ? LB_IRQ : 0) |
+                                ((a->fast_pokey_irq || pia6520_irqa(&a->pia) || pia6520_irqb(&a->pia)) ? LB_IRQ : 0) |
                                 (an->nmi_pulse ? LB_NMI : 0) | (an->scan_y >= 248 ? LB_VBL : 0) |
                                 (an->wsync_halt ? LB_WSYNC : 0));
             int c2 = pia6520_cb2_out(&a->pia);

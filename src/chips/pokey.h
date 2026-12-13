@@ -34,12 +34,25 @@ typedef struct {
     /* Timers & prescalers */
     uint8_t div64_cnt;  /* /28 -> ~63.92 kHz */
     uint8_t div15_cnt;  /* /114 -> ~15.70 kHz */
-    uint16_t cnt[4];
+    uint8_t cnt[4];     /* 8-bit countdown counters */
+    /* Delay lines, shifted left once per machine cycle: bit n set = the event happened n cycles
+     * ago. ufl holds each counter's underflows (output pulse at age 3, IRQST at age 4, serial
+     * port clocks at age 6), stimer the STIMER strobe (reload at age 3), resync the two-tone
+     * resync of timers 1+2 (age 2). ufl packs the four counters' lines, counter n in byte n. */
+    uint32_t ufl;
+    uint8_t stimer;
+    uint8_t resync;
     uint8_t out_ff[4];
+    uint8_t irq_out;    /* bit n set = an enabled IRQST bit was low n cycles ago */
 
-    /* Polynomial LFSR (17-bit / 9-bit) */
-    uint32_t poly17;
-    uint32_t poly9;
+    /* Noise generators: three XNOR shift registers shifting one bit per machine cycle.
+     * poly holds the 9/17-bit register as RANDOM sees it (inverted from the register and the
+     * audio circuits): new bits enter at bit 16 and shift right, RANDOM is bits 8-15 next to the
+     * input, and the register ends at bit 8 (9-bit mode, AUDCTL bit 7) or runs on through the
+     * eight extra bits to bit 0. poly4 and poly5 are the 4- and 5-bit registers. */
+    uint32_t poly;
+    uint8_t  poly4;
+    uint8_t  poly5;
 
     /* Keyboard scanner (clocked at 15.7 kHz = once per scanline / 114 PHI2 cycles) */
     uint8_t kscan;          /* 6-bit counter 0..63 -> drives /K0../K5 */
@@ -52,18 +65,22 @@ typedef struct {
     uint8_t  pot_tick;
     uint8_t  pot_target[8]; /* external paddle position 0..228 (228 = unattached / max) */
 
-    /* Serial transmitter & receiver (SIO asynchronous 10-bit 8N1 UART on SOD pin 28 & SID pin 24.) */
-    uint16_t serout_shift;
-    uint8_t  serout_pending;
-    bool     serout_has_pending;
-    int      serout_timer;
-    int      serout_bits;
-    uint8_t  sod_level;
+    /* Serial port (SOD pin 28, SID pin 24). Each shift register is clocked by its own
+     * divide-by-two flip-flop on the selected timer's output: the output shifter acts on its
+     * rising edges, the input shifter on its falling edges. */
+    uint8_t  serout;        /* SEROUT register */
+    bool     serout_valid;  /* SEROUT holds a byte not yet loaded into the shifter */
+    uint16_t sout_shift;    /* output shifter: bits still to send, LSB next */
+    uint8_t  sout_bits;     /* bit cells left in the frame, the current one included; 0 = idle */
+    uint8_t  sout_data;     /* bit the output shifter presents */
+    uint8_t  sout_clk;      /* output clock flip-flop */
+    uint8_t  two_tone;      /* two-tone output flip-flop */
+    uint8_t  sod_level;     /* SOD pin */
 
-    uint16_t serin_shift;
-    int      serin_timer;
-    int      serin_bits;
-    uint8_t  sid_prev;
+    uint16_t sin_shift;     /* input shifter */
+    uint8_t  sin_bits;      /* bits shifted in so far; 0 = waiting for a start bit */
+    uint8_t  sin_clk;       /* input clock flip-flop */
+    uint8_t  sid;           /* SID pin as last clocked */
 
     /* Bus drive state */
     bool     out_en;
