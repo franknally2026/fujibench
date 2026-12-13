@@ -20,6 +20,19 @@
 
 #include "analog.h"
 
+/* Replace a built-in ROM image with the file named by environment variable `var`, if it is
+ * exactly `size` bytes; otherwise say so and keep the built-in one. */
+static void xl_rom_from_file(const char *var, uint8_t *dst, size_t size) {
+    const char *path = getenv(var);
+    if (!path) return;
+    FILE *f = fopen(path, "rb");
+    uint8_t img[0x4001];
+    size_t n = f ? fread(img, 1, size + 1 <= sizeof(img) ? size + 1 : sizeof(img), f) : 0;
+    if (f) fclose(f);
+    if (n == size) memcpy(dst, img, n);
+    else fprintf(stderr, "%s: %s is not a %zu byte image; using the built-in one\n", var, path, size);
+}
+
 /* The 130XE (atari130xe.c, compiled after this file) runs through this file's bus cycle. */
 static atari800_t *xl_create_board(bool with_basic, bool xe);
 static void xs_setup(atari800_t *a);
@@ -798,6 +811,10 @@ static atari800_t *xl_create_board(bool with_basic, bool xe) {
 
     memcpy(a->xl_os_rom, rom_altirraos_xl, sizeof(a->xl_os_rom));
     memcpy(a->xl_basic_rom, rom_altirra_basic, sizeof(a->xl_basic_rom));
+    /* A800HW_XL_OS_ROM / A800HW_XL_BASIC_ROM=file: a 16K OS or 8K BASIC image for U5 in place of
+     * the built-in ones, as A800HW_OS_ROM is for the 800. They are only ever read from the file. */
+    xl_rom_from_file("A800HW_XL_OS_ROM", a->xl_os_rom, sizeof(a->xl_os_rom));
+    xl_rom_from_file("A800HW_XL_BASIC_ROM", a->xl_basic_rom, sizeof(a->xl_basic_rom));
     ((rom_chip_state_t *)s->parts[a->p_xl_rom[0]].state)->data = a->xl_os_rom;
     ((rom_chip_state_t *)s->parts[a->p_xl_rom[1]].state)->data = a->xl_basic_rom;
     (void)with_basic;   /* BASIC is built in; OPTION at power-on turns it off, as on the real XL */

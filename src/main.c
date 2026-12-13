@@ -10,6 +10,8 @@
  *   A800HW_PASTE=$'10 PRINT 1\n'  paste text as the page's paste does: each key waits for the computer
  *   A800HW_COPY=1                 print the text screen as a copy of it would read
  *   A800HW_OS_ROM=file            a 10K OS image for the 800 in place of the built-in one
+ *   A800HW_XL_OS_ROM=file         a 16K OS image for the 800XL/130XE in place of the built-in one
+ *   A800HW_XL_BASIC_ROM=file      an 8K BASIC image for the 800XL/130XE in place of the built-in one
  *   A800HW_TYPE_AT=1400           frame to start typing at (default: just after boot)
  *                                 a '~' in the typed text waits 60 frames before the next key,
  *                                 '^x' types CTRL+x (^- and ^= are the cursor keys)
