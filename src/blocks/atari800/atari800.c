@@ -1310,7 +1310,8 @@ static void antic_trace_frame_end(void) {
 
 /* CPU instruction trace: A800HW_CPU_TRACE=path:start_frame:frames writes one text line per
  * instruction fetched in those frames, on either path: frame, cycle in the frame, PC, A X Y S P,
- * and the PIA's port B pins as driven (output bits; inputs read 1 through the pull-ups). */
+ * the PIA's port B pins as driven (output bits; inputs read 1 through the pull-ups), and ANTIC's
+ * scan line and cycle at the fetch. */
 static struct { FILE *f; long from, to; bool looked; } g_ctrace;
 static void cpu_trace_op(const atari800_t *a) {
     if (!g_ctrace.looked) {
@@ -1334,9 +1335,9 @@ static void cpu_trace_op(const atari800_t *a) {
     long frame = (long)(a->sim.cycle / (uint64_t)a->frame_cycles);
     if (frame < g_ctrace.from) return;
     if (frame >= g_ctrace.to) { fclose(g_ctrace.f); g_ctrace.f = NULL; return; }
-    fprintf(g_ctrace.f, "%ld %d %04X %02X %02X %02X %02X %02X %02X\n", frame,
+    fprintf(g_ctrace.f, "%ld %d %04X %02X %02X %02X %02X %02X %02X %d %d\n", frame,
             (int)(a->sim.cycle % (uint64_t)a->frame_cycles), a->op_pc, a->cpu.A, a->cpu.X, a->cpu.Y, a->cpu.S,
-            a->cpu.P, (uint8_t)(a->pia.orb | (uint8_t)~a->pia.ddrb));
+            a->cpu.P, (uint8_t)(a->pia.orb | (uint8_t)~a->pia.ddrb), a->antic.scan_y, a->antic.cycle_x);
 }
 
 #define XEX_TRAP 13     /* offset of the copy routine's idle loop */
@@ -1864,7 +1865,6 @@ static void run_fast(atari800_t *a, int cycles) {
                 a->op_pc = M6502_GET_ADDR(a->cpu_pins);
                 a->pc_hist[a->pc_hist_pos++ & 15] = a->op_pc;
                 a->instr_count++;
-                cpu_trace_op(a);
             }
         }
         a->antic.out_en = false;
@@ -1872,6 +1872,8 @@ static void run_fast(atari800_t *a, int cycles) {
 
         antic_begin_cycle(an, !a->console_sw[CON_SW_RESET], 1);
         bool dma = an->halt_active;
+        /* the trace shows an opcode fetch on the cycle it reaches the bus (not one ANTIC took) */
+        if (!dma && (a->cpu_pins & M6502_SYNC)) cpu_trace_op(a);
         uint16_t addr = M6502_GET_ADDR(a->cpu_pins);
         bool cpu_rd = !dma && (a->cpu_pins & M6502_RW);
         bool cpu_wr = !dma && !(a->cpu_pins & M6502_RW);

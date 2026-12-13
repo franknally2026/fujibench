@@ -89,6 +89,7 @@ static struct {
     const char *fujinet_sd; /* folder served as the FujiNet's SD host */
     const char *save_disk;
     bool text, nets, regs;
+    int  text_every;        /* print the screen text every N frames */
 } args = { .fast = -1, .drive = -1, .tv_std = -1 };
 
 static atari800_t *board;
@@ -364,6 +365,10 @@ static int run_headless(void) {
             }
             board->audio_rd = wr;
         }
+        if (args.text_every > 0 && (f + 1) % args.text_every == 0) {
+            printf("--- frame %d\n", f + 1);
+            atari800_print_text(board);
+        }
     }
     if (getenv("A800HW_PASTE") && paste_busy(&hl_paste)) printf("paste: NOT finished, %zu characters left\n", paste_left(&hl_paste));
     if (getenv("A800HW_COPY")) {
@@ -483,6 +488,7 @@ static void usage(const char *prog) {
            "  --xl                  bench the Atari 800XL board (the default)\n"
            "  --xe                  bench the Atari 130XE board (128K) instead of the 800XL\n"
            "  --text                print 40x24 screen text read optically from GTIA pixels\n"
+           "  --text-every N        print the screen text every N frames as well\n"
            "  --shot FILE.png       save 384x240 NTSC monitor output to PNG\n"
            "  --regs                print 6502B status, registers, and simulation speed\n"
            "  --nets                report any nets that experienced bus contention\n"
@@ -512,6 +518,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--xl"))      args.xl = true;
         else if (!strcmp(a, "--xe"))      args.xe = true;
         else if (!strcmp(a, "--text"))    args.text = true;
+        else if (!strcmp(a, "--text-every") && i + 1 < argc) args.text_every = atoi(argv[++i]);
         else if (!strcmp(a, "--nets"))    args.nets = true;
         else if (!strcmp(a, "--regs"))    args.regs = true;
         else if (!strcmp(a, "--headless") && i + 1 < argc) args.headless_frames = atoi(argv[++i]);
