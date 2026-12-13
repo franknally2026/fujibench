@@ -73,6 +73,21 @@ void tv_init(tv_t *tv, int standard) {
     tv->fsc = pal ? 4433618.75 : 3579545.0;
     tv->fs = 4.0 * tv->fsc;
     tv->kx = tv->fs / FS_REF;
+    {
+        const float kx = (float)tv->kx;
+        tv->kf_sync_lp = 0.25f / kx;
+        tv->kf_v_int = 1.0f / (350.0f * kx);
+        tv->kf_chroma_lp = 0.3f / kx;
+        tv->kf_sync_min = 24 * kx;
+        tv->kf_sync_max = 120 * kx;
+        tv->kf_x0 = X0 * kx;
+        tv->kh_burst0 = (int)(86 * kx);
+        tv->kh_burst1 = (int)(106 * kx);
+        tv->kh_burst_end = (int)(108 * kx);
+        tv->kh_flyback = (int)(H_FLYBACK * kx);
+        tv->kf_agc = 0.1f / kx;
+        tv->kx_unit = kx == 1.0f;
+    }
     tv->h_free = pal ? 64.0e-6 * tv->fs : 910.0;
     tv->field_lines = pal ? 312.5f : 262.5f;
     tv->rows = pal ? 288 : 240;
@@ -165,7 +180,7 @@ static inline void tv_sample(tv_t *tv, float v) {
     float c = vm1 - y;
 
     /* ---- sync separator ---- */
-    tv->sync_lp += (vm1 - tv->sync_lp) * (0.25f / kx);
+    tv->sync_lp += (vm1 - tv->sync_lp) * tv->kf_sync_lp;
     /* A sync pulse counts only once it ends, and only if it was a plausible width:
      * clicks and noise spikes are too short, vertical sync too long. */
     bool edge = false;
@@ -178,7 +193,7 @@ static inline void tv_sample(tv_t *tv, float v) {
         tv->sync_width++;
         if (tv->sync_lp > -12.0f) {
             tv->sync_state = false;
-            if (tv->sync_width >= 24 * kx && tv->sync_width <= 120 * kx) { edge = true; edge_at = tv->sync_start; }
+            if (tv->sync_width >= tv->kf_sync_min && tv->sync_width <= tv->kf_sync_max) { edge = true; edge_at = tv->sync_start; }
         }
     }
 
@@ -201,7 +216,7 @@ static inline void tv_sample(tv_t *tv, float v) {
     }
 
     /* ---- vertical integrator and oscillator ---- */
-    tv->v_int += ((tv->sync_state ? 1.0f : 0.0f) - tv->v_int) * (1.0f / (350.0f * kx));
+    tv->v_int += ((tv->sync_state ? 1.0f : 0.0f) - tv->v_int) * tv->kf_v_int;
     bool vtrig = false;
     if (tv->v_trig_armed && tv->v_int > 0.55f) { vtrig = true; tv->v_trig_armed = false; }
     else if (!tv->v_trig_armed && tv->v_int < 0.25f) tv->v_trig_armed = true;
@@ -260,11 +275,11 @@ static inline void tv_sample(tv_t *tv, float v) {
     /* ---- color: burst-locked oscillator, demodulators, killer ---- */
     float tc = tv->th_c, ts = tv->th_s;
     int hc = (int)tv->h_count;
-    if (hc >= (int)(86 * kx) && hc < (int)(106 * kx)) {
+    if (hc >= tv->kh_burst0 && hc < tv->kh_burst1) {
         tv->su += c * ts;
         tv->sv += c * tc;
         tv->burst_n++;
-    } else if (hc >= (int)(108 * kx) && tv->burst_n > 0) {
+    } else if (hc >= tv->kh_burst_end && tv->burst_n > 0) {
         float amp = 2.0f * sqrtf(tv->su * tv->su + tv->sv * tv->sv) / (float)tv->burst_n;
         /* a burst hit by noise reads the wrong strength: do not re-phase on it */
         bool clean = tv->burst_avg < 4.0f || fabsf(amp - tv->burst_avg) < 0.3f * tv->burst_avg;
@@ -323,7 +338,7 @@ static inline void tv_sample(tv_t *tv, float v) {
         float kc = tv->tint_c, ks = tv->tint_s;
         dc = tc * kc - ts * ks; ds = tc * ks + ts * kc;
     }
-    float lpk = 0.3f / kx;
+    float lpk = tv->kf_chroma_lp;
     tv->u1 += (2.0f * cu * ds - tv->u1) * lpk; tv->u2 += (tv->u1 - tv->u2) * lpk;
     tv->w1 += (2.0f * cv * dc - tv->w1) * lpk; tv->w2 += (tv->w1 - tv->w2) * lpk;
     /* advance the oscillator */
@@ -332,16 +347,26 @@ static inline void tv_sample(tv_t *tv, float v) {
     tv->th_c = nc;
 
     /* ---- the beam ---- */
-    if (tv->row_live && hc >= (int)(H_FLYBACK * kx)) {
-        int x = (int)((tv->h_count - X0 * kx) / kx);
-        if (x >= 0 && x < TV_W && tv->h_count >= X0 * kx) {
+    if (tv->row_live && hc >= tv->kh_flyback) {
+        double dx = tv->h_count - tv->kf_x0;
+        int x = (int)(tv->kx_unit ? dx : dx / kx);
+        if (x >= 0 && x < TV_W && tv->h_count >= tv->kf_x0) {
             float span = 100.0f - tv->setup;
             float Y = (y - tv->setup) / span * tv->contrast + tv->brightness;
             float U = 0, V = 0;
             if (tv->color_on) {
-                /* ACC: scale chroma so the burst reads its nominal 20 IRE */
-                float acc = 20.0f / fmaxf(tv->burst_avg, 5.0f);
-                float k = tv->contrast * tv->color * acc / span;
+                /* ACC: scale chroma so the burst reads its nominal 20 IRE. The gain changes only
+                 * with the burst level (once a line) and the knobs. */
+                uint32_t key[4];
+                memcpy(&key[0], &tv->burst_avg, 4); memcpy(&key[1], &tv->contrast, 4);
+                memcpy(&key[2], &tv->color, 4);     memcpy(&key[3], &tv->setup, 4);
+                if (!tv->chroma_k_set || memcmp(key, tv->chroma_k_for, sizeof key)) {
+                    float acc = 20.0f / fmaxf(tv->burst_avg, 5.0f);
+                    tv->chroma_k = tv->contrast * tv->color * acc / span;
+                    memcpy(tv->chroma_k_for, key, sizeof key);
+                    tv->chroma_k_set = true;
+                }
+                float k = tv->chroma_k;
                 U = tv->u2 * k;
                 V = tv->w2 * k;
             }
@@ -498,7 +523,7 @@ static void rf_block(tv_t *tv, const rf_t *r, const float *zi, const float *zq, 
 static void if_to_video(tv_t *tv, const rf_t *r, float e) {
     /* envelope detector and AGC: measure the sync tip once a line (smoothed, so a click or
      * a burst of interference cannot pump it) and move slowly toward it */
-    tv->agc_es += (e - tv->agc_es) * (0.1f / (float)tv->kx);
+    tv->agc_es += (e - tv->agc_es) * tv->kf_agc;
     if (tv->agc_es > tv->agc_line_pk) tv->agc_line_pk = tv->agc_es;
     if (++tv->agc_ctr >= (int)tv->h_free) {
         float lp = tv->agc_line_pk;

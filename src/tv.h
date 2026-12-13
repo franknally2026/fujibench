@@ -106,6 +106,13 @@ typedef struct tv_s {
     uint32_t rowfield[TV_H];
     uint32_t field;
     uint32_t *img;
+    /* Figures of the sample path that follow from kx alone, worked out once by tv_init exactly as
+     * tv_sample would work them out on every sample, and the chroma gain of the last pixel with
+     * the burst level and knobs it was worked out for. */
+    float kf_sync_lp, kf_v_int, kf_chroma_lp, kf_sync_min, kf_sync_max, kf_x0, kf_agc;
+    int   kh_burst0, kh_burst1, kh_burst_end, kh_flyback;
+    bool  kx_unit;                      /* kx is exactly 1 (NTSC): dividing by it changes nothing */
+    uint32_t chroma_k_for[4]; float chroma_k; bool chroma_k_set;
 } tv_t;
 
 void tv_init(tv_t *tv, int standard);
