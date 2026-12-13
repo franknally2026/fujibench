@@ -611,6 +611,14 @@ static inline void _m6502_sbx(m6502_t* cpu, uint8_t v) {
     }
     cpu->X = (uint8_t)t;
 }
+/* undocumented SHA/SHX/SHY store address: the value stored is the register(s) ANDed with the
+   high byte of the base address + 1, and when indexing crosses a page that value also replaces the
+   high byte of the address (Altirra Hardware Reference Manual 3.5)
+*/
+static inline uint16_t _m6502_sh_addr(uint16_t base, uint8_t index, uint8_t val) {
+    uint16_t addr = base + index;
+    return ((addr ^ base) & 0xFF00) ? (uint16_t)((val << 8) | (addr & 0xFF)) : addr;
+}
 #undef _M6502_NZ
 
 uint64_t m6502_init(m6502_t* c, const m6502_desc_t* desc) {
@@ -722,9 +730,12 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         if ((pins & (M6502_RW|M6502_RDY)) == (M6502_RW|M6502_RDY)) {
             M6510_SET_PORT(pins, c->io_pins);
             c->PINS = pins;
-            // The interrupt decision is already latched during an opcode fetch.
+            // The interrupt decision is already latched during an opcode fetch. Otherwise a
+            // held cycle still counts for both: an NMI edge seen while RDY holds the second
+            // byte of an instruction is taken when that instruction ends.
             if (0 == (pins & M6502_SYNC)) {
                 c->irq_pip <<= 1;
+                c->nmi_pip = (c->nmi_pip << 1) | (c->nmi_pip & 0x8000);
             }
             return pins;
         }
@@ -775,10 +786,10 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x00<<3)|0: _SA(c->PC);break;
         case (0x00<<3)|1: if(0==(c->brk_flags&(M6502_BRK_IRQ|M6502_BRK_NMI))){c->PC++;}_SAD(0x0100|c->S--,c->PC>>8);if(0==(c->brk_flags&M6502_BRK_RESET)){_WR();}break;
         case (0x00<<3)|2: _SAD(0x0100|c->S--,c->PC);if(0==(c->brk_flags&M6502_BRK_RESET)){_WR();}break;
-        case (0x00<<3)|3: _SAD(0x0100|c->S--,c->P|M6502_XF);if(c->brk_flags&M6502_BRK_RESET){c->AD=0xFFFC;}else{_WR();if(c->brk_flags&M6502_BRK_NMI){c->AD=0xFFFA;}else{c->AD=0xFFFE;}}break;
-        case (0x00<<3)|4: _SA(c->AD++);c->P|=(M6502_IF|M6502_BF);c->brk_flags=0; /* RES/NMI hijacking */break;
+        case (0x00<<3)|3: _SAD(0x0100|c->S--,c->P|M6502_XF);if(c->brk_flags&M6502_BRK_RESET){c->AD=0xFFFC;}else{_WR();}break;
+        case (0x00<<3)|4: if(0==(c->brk_flags&M6502_BRK_RESET)){if((c->brk_flags&M6502_BRK_NMI)||(c->nmi_pip&0xFE00)){c->AD=0xFFFA;c->nmi_pip=0;}else{c->AD=0xFFFE;if(c->nmi_pip==0x100){c->nmi_pip=0;}}}_SA(c->AD++);c->P|=(M6502_IF|M6502_BF);c->brk_flags=0; /* an NMI seen before the vector fetch hijacks BRK/IRQ; one first seen on this very cycle is lost (AHRM 3.4 "Missed NMIs", Acid800 "Blocked NMIs") */break;
         case (0x00<<3)|5: _SA(c->AD);c->AD=_GD(); /* NMI "half-hijacking" not possible */break;
-        case (0x00<<3)|6: c->PC=(_GD()<<8)|c->AD;_FETCH();break;
+        case (0x00<<3)|6: c->PC=(_GD()<<8)|c->AD;if(c->nmi_pip){c->nmi_pip=0x100;}_FETCH(); /* the handler's first instruction always runs */break;
         case (0x00<<3)|7: assert(false);break;
     /* ORA (zp,X) */
         case (0x01<<3)|0: _SA(c->PC++);break;
@@ -2024,7 +2035,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x8A<<3)|7: assert(false);break;
     /* ANE # (undoc) */
         case (0x8B<<3)|0: _SA(c->PC++);break;
-        case (0x8B<<3)|1: c->A=(c->A|0xEE)&c->X&_GD();_NZ(c->A);_FETCH();break;
+        case (0x8B<<3)|1: c->A=c->A&c->X&_GD();_NZ(c->A);_FETCH();break;
         case (0x8B<<3)|2: assert(false);break;
         case (0x8B<<3)|3: assert(false);break;
         case (0x8B<<3)|4: assert(false);break;
@@ -2099,7 +2110,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x93<<3)|1: c->AD=_GD();_SA(c->AD);break;
         case (0x93<<3)|2: _SA((c->AD+1)&0xFF);c->AD=_GD();break;
         case (0x93<<3)|3: c->AD|=_GD()<<8;_SA((c->AD&0xFF00)|((c->AD+c->Y)&0xFF));break;
-        case (0x93<<3)|4: _SA(c->AD+c->Y);_SD(c->A&c->X&(uint8_t)((_GA()>>8)+1));_WR();break;
+        case (0x93<<3)|4: {uint8_t v=c->A&c->X&(uint8_t)((c->AD>>8)+1);_SA(_m6502_sh_addr(c->AD,c->Y,v));_SD(v);_WR();}break;
         case (0x93<<3)|5: _FETCH();break;
         case (0x93<<3)|6: assert(false);break;
         case (0x93<<3)|7: assert(false);break;
@@ -2179,7 +2190,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x9C<<3)|0: _SA(c->PC++);break;
         case (0x9C<<3)|1: _SA(c->PC++);c->AD=_GD();break;
         case (0x9C<<3)|2: c->AD|=_GD()<<8;_SA((c->AD&0xFF00)|((c->AD+c->X)&0xFF));break;
-        case (0x9C<<3)|3: _SA(c->AD+c->X);_SD(c->Y&(uint8_t)((_GA()>>8)+1));_WR();break;
+        case (0x9C<<3)|3: {uint8_t v=c->Y&(uint8_t)((c->AD>>8)+1);_SA(_m6502_sh_addr(c->AD,c->X,v));_SD(v);_WR();}break;
         case (0x9C<<3)|4: _FETCH();break;
         case (0x9C<<3)|5: assert(false);break;
         case (0x9C<<3)|6: assert(false);break;
@@ -2197,7 +2208,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x9E<<3)|0: _SA(c->PC++);break;
         case (0x9E<<3)|1: _SA(c->PC++);c->AD=_GD();break;
         case (0x9E<<3)|2: c->AD|=_GD()<<8;_SA((c->AD&0xFF00)|((c->AD+c->Y)&0xFF));break;
-        case (0x9E<<3)|3: _SA(c->AD+c->Y);_SD(c->X&(uint8_t)((_GA()>>8)+1));_WR();break;
+        case (0x9E<<3)|3: {uint8_t v=c->X&(uint8_t)((c->AD>>8)+1);_SA(_m6502_sh_addr(c->AD,c->Y,v));_SD(v);_WR();}break;
         case (0x9E<<3)|4: _FETCH();break;
         case (0x9E<<3)|5: assert(false);break;
         case (0x9E<<3)|6: assert(false);break;
@@ -2206,7 +2217,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0x9F<<3)|0: _SA(c->PC++);break;
         case (0x9F<<3)|1: _SA(c->PC++);c->AD=_GD();break;
         case (0x9F<<3)|2: c->AD|=_GD()<<8;_SA((c->AD&0xFF00)|((c->AD+c->Y)&0xFF));break;
-        case (0x9F<<3)|3: _SA(c->AD+c->Y);_SD(c->A&c->X&(uint8_t)((_GA()>>8)+1));_WR();break;
+        case (0x9F<<3)|3: {uint8_t v=c->A&c->X&(uint8_t)((c->AD>>8)+1);_SA(_m6502_sh_addr(c->AD,c->Y,v));_SD(v);_WR();}break;
         case (0x9F<<3)|4: _FETCH();break;
         case (0x9F<<3)|5: assert(false);break;
         case (0x9F<<3)|6: assert(false);break;
@@ -2312,7 +2323,7 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
         case (0xAA<<3)|7: assert(false);break;
     /* LXA # (undoc) */
         case (0xAB<<3)|0: _SA(c->PC++);break;
-        case (0xAB<<3)|1: c->A=c->X=(c->A|0xEE)&_GD();_NZ(c->A);_FETCH();break;
+        case (0xAB<<3)|1: c->A=c->X=c->A&_GD();_NZ(c->A);_FETCH();break;
         case (0xAB<<3)|2: assert(false);break;
         case (0xAB<<3)|3: assert(false);break;
         case (0xAB<<3)|4: assert(false);break;
@@ -3080,7 +3091,8 @@ uint64_t m6502_tick(m6502_t* c, uint64_t pins) {
     M6510_SET_PORT(pins, c->io_pins);
     c->PINS = pins;
     c->irq_pip <<= 1;
-    c->nmi_pip <<= 1;
+    // a detected NMI edge stays pending until it is serviced
+    c->nmi_pip = (c->nmi_pip << 1) | (c->nmi_pip & 0x8000);
     return pins;
 }
 #if defined(_MSC_VER)
