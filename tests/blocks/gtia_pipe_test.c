@@ -16,11 +16,10 @@ static bool sync_out[228];
 
 /* one line: hblank (hires or not) to cclk 34, then the symbols from cclk 48 on, background between */
 static void line(gtia_t *g, bool hires, const uint8_t *sym, int n) {
-    uint8_t pm[4] = { 0 };
     for (int c = 0; c < 228 + GTIA_PIPE; c++) {
         int x = c % 228;
         uint8_t an = x < 34 ? (hires ? 3 : 2) : (x >= 48 && x < 48 + n) ? sym[x - 48] : 0;
-        uint16_t cols = gtia_cycle(g, an, 40, x, pm, 0, false);
+        uint16_t cols = gtia_cycle(g, an, 40, x);
         int at = x - GTIA_PIPE;
         if (at >= 0) { out[at] = (uint8_t)cols; sync_out[at] = g->cur_csync; }
     }

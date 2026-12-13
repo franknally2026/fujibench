@@ -30,8 +30,6 @@ typedef struct {
     int      cclk;                      /* color clock of the line, 0-227 */
     int      line;                      /* line of the frame being drawn */
     uint8_t  last_an;
-    uint8_t  pm_p[4], pm_m;             /* bytes taken off the bus in this line's P/M cycles */
-    uint8_t  pm_got;                    /* bit 0-3 players, bit 4 the missiles */
     uint8_t  frame[2][GTIA_FRAME_H * GTIA_FRAME_W];
     int      shown;                     /* which frame is the last whole one */
     uint64_t frames;
@@ -60,13 +58,7 @@ void gtia_clock(block_t *b, uint8_t an) {
         c->line = 0;
     }
     c->vsync = vs;
-    bool valid = c->cclk == 12 && c->pm_got;
-    uint8_t p[4];
-    memcpy(p, c->g.grafp, 4);
-    for (int i = 0; i < 4; i++) if (c->pm_got & (1u << i)) p[i] = c->pm_p[i];
-    uint8_t m = (c->pm_got & 0x10) ? c->pm_m : c->g.grafm;
-    if (valid) c->pm_got = 0;
-    uint16_t cols = gtia_cycle(&c->g, an, c->line, c->cclk, p, m, valid);
+    uint16_t cols = gtia_cycle(&c->g, an, c->line, c->cclk);
     /* gtia_cycle's colors and cur_csync are the clock before (GTIA_PIPE); burst follows them */
     c->vid_cols = cols;
     c->vid_sync = c->g.cur_csync;
@@ -85,12 +77,7 @@ void gtia_clock(block_t *b, uint8_t an) {
 void gtia_cycle_end(block_t *b, bool write, uint8_t addr, uint8_t data, bool halt_low, uint8_t trig) {
     chip_t *c = self(b);
     if (write) gtia_write(&c->g, addr & 0x1F, data);
-    if (halt_low) {
-        /* the cycle whose two color clocks have just gone by */
-        int cx = (c->cclk + 228 - 2) % 228 / 2;
-        if (cx == 0) { c->pm_m = data; c->pm_got |= 0x10; }
-        else if (cx >= 2 && cx <= 5) { c->pm_p[cx - 2] = data; c->pm_got |= (uint8_t)(1u << (cx - 2)); }
-    }
+    gtia_bus_cycle(&c->g, halt_low, data);
     if (c->g.gractl & 0x04)
         for (int t = 0; t < 4; t++)
             if (!((trig >> t) & 1)) c->g.trig_latch[t] = 0;

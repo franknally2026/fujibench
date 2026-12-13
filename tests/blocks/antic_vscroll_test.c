@@ -22,7 +22,7 @@ struct vwrite { int y, x; uint8_t v; };
 
 static void run_frame(antic_t *a, const struct vwrite *w, int nw, int dli_vs13) {
     nfetch = ndli = 0;
-    int pending = -1;
+    int pending = -1, nmires = 0;
     antic_write(a, 0x02, 0x00);         /* as a VBI does: the list starts again at $3000 */
     antic_write(a, 0x03, 0x30);
     for (int y = 0; y < a->lines; y++) {
@@ -34,12 +34,13 @@ static void run_frame(antic_t *a, const struct vwrite *w, int nw, int dli_vs13) 
                 if (a->scan_y == pending + 1 && a->cycle_x == 0) antic_write(a, 0x05, 13);
                 if (a->scan_y == pending + 1 && a->cycle_x == 8) { antic_write(a, 0x05, 3); pending = -1; }
             }
+            if (nmires) { antic_write(a, 0x0F, 0); nmires = 0; }   /* NMIRES, a cycle after */
             uint8_t st = a->nmist;
             antic_begin_cycle(a, 1, 1);
             if (!(st & 0x80) && (a->nmist & 0x80)) {
                 if (ndli < 64) dli_y[ndli++] = a->scan_y;
                 pending = a->scan_y;
-                antic_write(a, 0x0F, 0);                /* NMIRES */
+                nmires = 1;     /* NMIRES in the cycle the bit is set would not clear it */
             }
             if (a->dma_kind == ANTIC_DMA_DLIST && nfetch < 64) fetch_y[nfetch++] = a->scan_y;
             if (a->dma_kind != ANTIC_DMA_NONE) antic_complete_dma(a, mem[a->dma_addr]);

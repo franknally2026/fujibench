@@ -73,7 +73,6 @@ int main(void) {
         gtia_init(&g);
         for (int r = 0; r < 27; r++) gtia_write(&g, (uint8_t)r, regs[r]);
         gtia_write(&g, 0x1B, want[k].prior);
-        uint8_t pm[4] = { 0 };
         uint8_t out[228];
         for (int line = 0; line < 2; line++)          /* the first line settles the output stage */
             for (int c = 0; c < 228 + GTIA_PIPE; c++) {
@@ -84,7 +83,7 @@ int main(void) {
                     int b = scr[(x - 48) / 4], sh = 6 - 2 * ((x - 48) & 3);
                     an = (uint8_t)(4 | ((b >> sh) & 3));
                 }
-                uint16_t cols = gtia_cycle(&g, an, 40, x, pm, 0, false);
+                uint16_t cols = gtia_cycle(&g, an, 40, x);
                 if (x - GTIA_PIPE >= 0) out[x - GTIA_PIPE] = (uint8_t)cols;
             }
         char row[400] = "";

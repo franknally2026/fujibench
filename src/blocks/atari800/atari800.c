@@ -1406,7 +1406,7 @@ static void antic_announce_halt(atari800_t *a, sim_part_t *p_an) {
     net_sim_t *s = &a->sim;
     if (p_an->dead || !pin_in(s, p_an, 36)) return;
     antic_t nx = a->antic;
-    if (nx.halt_active) antic_complete_dma(&nx, (uint8_t)ic_read_bus(s, p_an, antic_data_pins, 8));
+    if (nx.halt_active || nx.virt_active) antic_complete_dma(&nx, (uint8_t)ic_read_bus(s, p_an, antic_data_pins, 8));
     antic_end_cycle(&nx);
     antic_begin_cycle(&nx, pin_in(s, p_an, 6), pin_in(s, p_an, 4));
     a->halt_told = (uint8_t)nx.halt_active;
@@ -1847,7 +1847,7 @@ static void run_fast(atari800_t *a, int cycles) {
             if (a->fast_pokey_irq || pia6520_irqa(&a->pia) || pia6520_irqb(&a->pia))
                 pins |= M6502_IRQ;
             if (an->nmi_pulse) pins |= M6502_NMI;
-            if (an->wsync_halt) pins |= M6502_RDY;
+            if (a->fast_rdy) pins |= M6502_RDY;     /* the read of last cycle is held */
             if (a->xex_active && !a->pending_jump && (pins & M6502_SYNC) &&
                 M6502_GET_ADDR(pins) == (uint16_t)(a->xex_base + XEX_TRAP))
                 xex_stage_next(a);
@@ -1882,8 +1882,7 @@ static void run_fast(atari800_t *a, int cycles) {
                                     dma && !an->ref_active, an->ref_active);
 
         /* PHI1: first color clock */
-        uint16_t cols0 = gtia_cycle(&a->gtia, an->an_phi1, an->scan_y, an->cycle_x * 2,
-                                    an->pm_p, an->pm_m, an->pm_valid);
+        uint16_t cols0 = gtia_cycle(&a->gtia, an->an_phi1, an->scan_y, an->cycle_x * 2);
         fast_video(a, cols0, an->scan_y, an->cycle_x * 2);
 
         /* PHI2: CPU reads from ANTIC, PIA and memory are decoded here */
@@ -1906,8 +1905,7 @@ static void run_fast(atari800_t *a, int cycles) {
         }
 
         /* second color clock */
-        uint16_t cols1 = gtia_cycle(&a->gtia, an->an_phi2, an->scan_y, an->cycle_x * 2 + 1,
-                                    an->pm_p, an->pm_m, false);
+        uint16_t cols1 = gtia_cycle(&a->gtia, an->an_phi2, an->scan_y, an->cycle_x * 2 + 1);
         if (a->gtia.gractl & 0x04) {
             uint8_t trig = fast_trig_pins(a);
             for (int t = 0; t < 4; t++)
@@ -1960,7 +1958,12 @@ static void run_fast(atari800_t *a, int cycles) {
         pokey_phi2_tick(&a->pokey, kr1, kr2, sid);
 
         if (dma) antic_complete_dma(an, a->xs_any ? (uint8_t)xs_val : fast_mem(a, an->dma_addr, true));
+        else if (an->virt_active)       /* a virtual playfield fetch takes in the CPU's bus byte */
+            antic_complete_dma(an, cpu_wr ? M6502_GET_DATA(a->cpu_pins) : rd_val >= 0 ? (uint8_t)rd_val : 0xFF);
         if (cpu_rd && rd_val >= 0) M6502_SET_DATA(a->cpu_pins, (uint8_t)rd_val);
+        /* GTIA's /HALT and data pins as PHI2 falls */
+        gtia_bus_cycle(&a->gtia, dma, dma ? (a->xs_any ? (uint8_t)xs_val : fast_mem(a, an->dma_addr, true))
+                                          : M6502_GET_DATA(a->cpu_pins));
         a->fast_cpu_clock = !dma;
 
         if (logic_recording(&a->la)) {
@@ -1982,6 +1985,7 @@ static void run_fast(atari800_t *a, int cycles) {
             logic_sample(a, b, &fs, true);
         }
 
+        a->fast_rdy = an->wsync_halt;
         antic_end_cycle(an);
         a->sync_watchdog++;
         fast_audio(a);
@@ -2099,8 +2103,7 @@ static void run_pin(atari800_t *a, int cycles) {
             uint8_t an_in = (uint8_t)(pin_in(s, p_gt, 18) |
                                       (pin_in(s, p_gt, 19) << 1) |
                                       (pin_in(s, p_gt, 20) << 2));
-            cols0 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2,
-                               a->antic.pm_p, a->antic.pm_m, a->antic.pm_valid);
+            cols0 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2);
             net_sim_mark_dirty(s, a->p_gtia);
             net_sim_settle(s);
         }
@@ -2152,14 +2155,15 @@ static void run_pin(atari800_t *a, int cycles) {
         }
         net_sim_settle(s);
 
-        /* GTIA samples AN0..AN2 for second color clock 2*cx + 1 */
+        /* GTIA samples AN0..AN2 for second color clock 2*cx + 1, and /HALT for this cycle */
         uint16_t cols1 = 0;
+        bool gt_halt = false;
         if (!p_gt->dead) {
+            gt_halt = !pin_in(s, p_gt, 26);
             uint8_t an_in = (uint8_t)(pin_in(s, p_gt, 18) |
                                       (pin_in(s, p_gt, 19) << 1) |
                                       (pin_in(s, p_gt, 20) << 2));
-            cols1 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2 + 1,
-                               a->antic.pm_p, a->antic.pm_m, false);
+            cols1 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2 + 1);
             /* Update GTIA trigger latches if GRACTL bit 2 is set */
             if (a->gtia.gractl & 0x04) {
                 for (int t = 0; t < 4; t++)
@@ -2216,11 +2220,13 @@ static void run_pin(atari800_t *a, int cycles) {
         /* The block cabled to the SIO jack runs this cycle on what the jack's pins show it. */
         sio_port_pin_step(a);
 
-        /* Latch physical data bus D0..D7 into ANTIC (on DMA cycle) or 6502 (on CPU read cycle). */
-        if (!p_an->dead && a->antic.halt_active) {
+        /* Latch physical data bus D0..D7 into ANTIC (on a DMA or virtual DMA cycle) or 6502 (on
+         * a CPU read cycle). */
+        if (!p_an->dead && (a->antic.halt_active || a->antic.virt_active)) {
             uint8_t dma_d = (uint8_t)ic_read_bus(s, p_an, antic_data_pins, 8);
             antic_complete_dma(&a->antic, dma_d);
         }
+        if (!p_gt->dead) gtia_bus_cycle(&a->gtia, gt_halt, (uint8_t)ic_read_bus(s, p_gt, gtia_data_pins, 8));
         if (!p_cpu->dead && pin_in(s, p_cpu, 37) && (a->cpu_pins & M6502_RW)) {
             uint8_t cpu_d = (uint8_t)ic_read_bus(s, p_cpu, cpu6502_data_pins, 8);
             M6502_SET_DATA(a->cpu_pins, cpu_d);

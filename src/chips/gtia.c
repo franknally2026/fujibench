@@ -70,6 +70,14 @@ void gtia_reset(gtia_t *g) {
     g->pal = pal;
     g->consol_out = 0x0F;
     for (int i = 0; i < 4; i++) g->trig_latch[i] = 1;
+    g->hpos_at[0] = 0xFF;           /* every position register reads 0 */
+}
+
+/* Move object bit `bit` (players $01-$08, missiles $10-$80) from position `old` to `pos` in the
+ * comparators' table; positions 228-255 never match. */
+static void gtia_hpos_move(gtia_t *g, uint8_t bit, uint8_t old, uint8_t pos) {
+    if (old < 228) g->hpos_at[old] &= (uint8_t)~bit;
+    if (pos < 228) g->hpos_at[pos] |= bit;
 }
 
 uint8_t gtia_read(const gtia_t *g, uint8_t addr, uint8_t trig_pins, uint8_t consol_pins) {
@@ -96,8 +104,14 @@ uint8_t gtia_read(const gtia_t *g, uint8_t addr, uint8_t trig_pins, uint8_t cons
 void gtia_write(gtia_t *g, uint8_t addr, uint8_t data) {
     addr &= 0x1F;
     switch (addr) {
-    case 0x00: case 0x01: case 0x02: case 0x03: g->hposp[addr] = data; break;
-    case 0x04: case 0x05: case 0x06: case 0x07: g->hposm[addr - 4] = data; break;
+    case 0x00: case 0x01: case 0x02: case 0x03:
+        gtia_hpos_move(g, (uint8_t)(1u << addr), g->hposp[addr], data);
+        g->hposp[addr] = data;
+        break;
+    case 0x04: case 0x05: case 0x06: case 0x07:
+        gtia_hpos_move(g, (uint8_t)(0x10u << (addr - 4)), g->hposm[addr - 4], data);
+        g->hposm[addr - 4] = data;
+        break;
     case 0x08: case 0x09: case 0x0A: case 0x0B: g->sizep[addr - 8] = data & 3; break;
     case 0x0C: g->sizem = data; break;
     case 0x0D: case 0x0E: case 0x0F: case 0x10: g->grafp[addr - 0x0D] = data; break;
@@ -131,26 +145,88 @@ void gtia_write(gtia_t *g, uint8_t addr, uint8_t data) {
     }
 }
 
-static inline bool pm_pixel_on(uint8_t hpos, uint8_t size_code, uint8_t graf, int nbits, int clk_x) {
-    if (!graf || !hpos) return false;
-    int shift = (size_code == 1) ? 1 : (size_code == 3) ? 2 : 0; /* 1x, 2x, 4x width */
-    int dx = clk_x - (int)hpos;
-    if (dx < 0) return false;
-    int bit = dx >> shift;
-    if (bit >= nbits) return false;
-    return ((graf >> (nbits - 1 - bit)) & 1) != 0;
+/* Player/missile DMA as GTIA sees it (AHRM 4.13, 6.5): GTIA does not know what ANTIC fetches. It
+ * watches /HALT and takes the first cycle ANTIC halts the CPU in horizontal blank as the missile
+ * fetch and the second to fifth cycles after it as the player 0-3 fetches, whatever is on the data
+ * bus then. GRACTL decides whether the bytes are loaded into GRAFM and GRAFP0-3. With player DMA on
+ * but missile DMA off in ANTIC the players take the CPU's bus cycles 2-5; with no P/M DMA at all, a
+ * display list fetch on cycle 1 is taken for the missile fetch. An object whose VDELAY bit is set
+ * (P0-P3 in bits 4-7, M0-M3 in bits 0-3) is only loaded on odd scan lines (scan_y of gtia_cycle). */
+void gtia_bus_cycle(gtia_t *g, bool halt, uint8_t data) {
+    bool hblank = g->color_clk >= GTIA_HBLANK_START || g->color_clk < GTIA_HBLANK_END;
+    if (halt && hblank && !g->pm_dma_seen) {
+        g->pm_dma_seen = true;
+        g->pm_dma_slot = 1;
+    }
+    if (!hblank) g->pm_dma_seen = false;
+    if (!g->pm_dma_slot) return;
+    int slot = g->pm_dma_slot - 1;
+    uint8_t load = (g->scan_y & 1) ? 0xFF : (uint8_t)~g->vdelay;
+    if (slot == 0 && (g->gractl & 0x01)) {
+        uint8_t keep = 0;
+        for (int i = 0; i < 4; i++)
+            if (!(load & (1u << i))) keep |= (uint8_t)(3u << (i * 2));
+        g->grafm = (uint8_t)((g->grafm & keep) | (data & ~keep));
+    } else if (slot >= 2 && (g->gractl & 0x02) && (load & (0x10u << (slot - 2)))) {
+        g->grafp[slot - 2] = data;
+    }
+    g->pm_dma_slot = slot < 5 ? (uint8_t)(slot + 2) : 0;
 }
 
-/* The players and missiles present at color clock cclk (HPOS = color clock). */
-static void gtia_pm_hits(const gtia_t *g, int cclk, uint8_t *p_hit, uint8_t *m_hit) {
-    for (int i = 0; i < 4; i++) {
-        if (pm_pixel_on(g->hposp[i], g->sizep[i], g->grafp[i], 8, cclk))
-            *p_hit |= (uint8_t)(1u << i);
-        uint8_t msz = (g->sizem >> (i * 2)) & 3;
-        uint8_t mgf = (g->grafm >> (i * 2)) & 3;
-        if (pm_pixel_on(g->hposm[i], msz, mgf, 2, cclk))
-            *m_hit |= (uint8_t)(1u << i);
+/* One color clock of the player/missile shifters (AHRM 6.5). Each object has a shift register and a
+ * two-bit state machine, state' = (state + 1) AND size, that shifts the register each time it comes
+ * to %00: every clock at normal width, every second at double, every fourth at quadruple width (and
+ * the %10 code can lock up in state %10). The shifters run all the time, blanks included.
+ * When the horizontal counter matches an object's position the state machine is forced to %00,
+ * which shifts the register as any change to %00 does, and the graphics data register is ORed into
+ * it: bits of an image not yet shifted out mix with the new one (as Altirra shows retriggering
+ * mid-image at 1x, 2x and 4x).
+ * The comparator works three color clocks ahead of the pixel it starts and the register is loaded
+ * two clocks after the match, so a position write must come five clocks before the object (Altirra:
+ * a write on cycle 63 still starts a player at $83, one on 64 no longer at $84) and a graphics write
+ * three. The state machines take the widths a clock after the size registers: a write on cycle 62
+ * still widens the first pixel of a player at $80, one on 63 is too late for it.
+ * Returns the objects showing a pixel on this clock: players in p_hit, missiles in m_hit. */
+static void gtia_pm_clock(gtia_t *g, int cclk, uint8_t *p_hit, uint8_t *m_hit) {
+    uint8_t load = g->pm_match[1];
+    uint32_t ps, ms;
+    memcpy(&ps, g->p_shift, 4);
+    memcpy(&ms, g->m_shift, 4);
+    if (!(ps | ms | load)) {
+        /* Every shift register is empty and none is loaded: nothing shows and nothing changes but
+         * the width state machines, whose state does not matter until a load resets it. */
+        *p_hit = *m_hit = 0;
+    } else {
+        uint8_t ph = 0, mh = 0;
+        for (int i = 0; i < 4; i++) {
+            if (g->p_shift[i] & 0x80) ph |= (uint8_t)(1u << i);
+            if (g->m_shift[i] & 0x02) mh |= (uint8_t)(1u << i);
+        }
+        *p_hit = ph;
+        *m_hit = mh;
+        for (int i = 0; i < 4; i++) {
+            if (load & (1u << i)) {
+                g->p_shift[i] = (uint8_t)((g->p_shift[i] << 1) | g->grafp[i]);
+                g->p_state[i] = 0;
+            } else {
+                g->p_state[i] = (uint8_t)((g->p_state[i] + 1) & g->size_p[i]);
+                if (!g->p_state[i]) g->p_shift[i] = (uint8_t)(g->p_shift[i] << 1);
+            }
+            if (load & (0x10u << i)) {
+                g->m_shift[i] = (uint8_t)(((g->m_shift[i] << 1) | (g->grafm >> (i * 2))) & 3);
+                g->m_state[i] = 0;
+            } else {
+                g->m_state[i] = (uint8_t)((g->m_state[i] + 1) & (g->size_m >> (i * 2)) & 3);
+                if (!g->m_state[i]) g->m_shift[i] = (uint8_t)((g->m_shift[i] << 1) & 3);
+            }
+        }
     }
+    int count = cclk + 3;
+    if (count >= 228) count -= 228;
+    g->pm_match[1] = g->pm_match[0];
+    g->pm_match[0] = g->hpos_at[count];
+    memcpy(g->size_p, g->sizep, 4);
+    g->size_m = g->sizem;
 }
 
 /* GTIA's priority logic over one color clock (Altirra's gtiatables.cpp equations; GTIA schematic).
@@ -227,20 +303,10 @@ static uint8_t gtia_mode_clock(gtia_t *g, uint8_t mode, uint8_t nib, uint8_t pm,
  *     101 = PF1 (or hires pixels 01)
  *     110 = PF2 (or hires pixels 10)
  *     111 = PF3 (or hires pixels 11) */
-uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x,
-                    uint8_t pm_dma_p[4], uint8_t pm_dma_m, bool pm_dma_valid) {
-    (void)scan_y;
+uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x) {
+    g->scan_y = scan_y;
+    g->color_clk = cycle_x;
     an &= 7;
-
-    if (pm_dma_valid) {
-        if (g->gractl & 0x02) {
-            for (int i = 0; i < 4; i++) g->grafp[i] = pm_dma_p[i];
-        }
-        if (g->gractl & 0x01) {
-            g->grafm = pm_dma_m;
-        }
-    }
-
 
     /* Update GTIA horizontal/vertical sync & hires state purely from AN0..AN2. */
     bool is_blank_cmd = false;
@@ -253,6 +319,11 @@ uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x,
     } else if (an == 1) {
         is_blank_cmd = true;
     }
+
+    /* Any GTIA mode in PRIOR resets the hi-res flip-flop, which only the blank code sets again: a
+     * GTIA mode set and cleared after that code has gone by leaves the rest of the line's hi-res
+     * data read as lo-res, PF0-PF3 for the pixel pairs %00-%11 (AHRM 6.8, pseudo mode E). */
+    if (g->prior & 0xC0) g->hires_line = false;
 
     bool sync_now = (an == 1) || (is_blank_cmd && cycle_x < 10);
 
@@ -286,6 +357,8 @@ uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x,
      * Let's support being called per color-clock (`cycle_x` here is `color_clk` 0..227). */
     int cclk = cycle_x;
     uint8_t col_lo = 0, col_hi = 0;
+    uint8_t p_hit, m_hit;
+    gtia_pm_clock(g, cclk, &p_hit, &m_hit);
 
     if (is_blank_cmd) {
         col_lo = col_hi = 0x00;
@@ -299,8 +372,6 @@ uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x,
         bool first = (cclk & 1) == 0;
         if (first) g->prev_an = two;
         uint8_t nib = (uint8_t)((g->prev_an << 2) | two);
-        uint8_t p_hit = 0, m_hit = 0;
-        gtia_pm_hits(g, cclk, &p_hit, &m_hit);
         uint8_t pm = (uint8_t)((g->prior & 0x10) ? ((p_hit << 4) | (m_hit ? 0x08 : 0)) : ((p_hit | m_hit) << 4));
         uint8_t c;
         if (gtia_mode == 2 ? first : !first) {
@@ -338,66 +409,67 @@ uint16_t gtia_cycle(gtia_t *g, uint8_t an, int scan_y, int cycle_x,
             pf_col_l = pf_col_r = g->colpf[pfi];
         }
 
-        /* Player / Missile hit test at color clock `cclk` (HPOS 48..208 corresponds to visible area) */
-        uint8_t p_hit = 0, m_hit = 0;
-        gtia_pm_hits(g, cclk, &p_hit, &m_hit);
-
-        /* Hardware collision registers */
-        for (int i = 0; i < 4; i++) {
-            if (m_hit & (1u << i)) {
-                g->m2pf[i] |= pf_mask;
-                g->m2pl[i] |= p_hit;
-            }
-            if (p_hit & (1u << i)) {
-                g->p2pf[i] |= pf_mask;
-                g->p2pl[i] |= (uint8_t)(p_hit & ~(1u << i));
-            }
-        }
-
-        /* 5th player mode (PRIOR bit 4): missiles take COLPF3 */
-        if (g->prior & 0x10) {
-            if (m_hit) {
-                pf_mask |= 0x08;
-                if (!g->hires_line) pf_col_l = pf_col_r = g->colpf[3];
-            }
+        if (!(p_hit | m_hit)) {        /* no player or missile here: the playfield or COLBK */
+            col_lo = pf_col_l;
+            col_hi = pf_col_r;
         } else {
-            p_hit |= m_hit;
-        }
-
-        /* Priority resolution (simplified standard PRIOR modes 1, 2, 4, 8) */
-        uint8_t pm01_col = (p_hit & 1) ? g->colpm[0] : g->colpm[1];
-        if ((g->prior & 0x20) && (p_hit & 3) == 3) pm01_col = g->colpm[0] | g->colpm[1];
-        uint8_t pm23_col = (p_hit & 4) ? g->colpm[2] : g->colpm[3];
-        if ((g->prior & 0x20) && (p_hit & 12) == 12) pm23_col = g->colpm[2] | g->colpm[3];
-
-        bool has_pm01 = (p_hit & 0x03) != 0;
-        bool has_pm23 = (p_hit & 0x0C) != 0;
-        bool has_pf01 = (pf_mask & 0x03) != 0;
-        bool has_pf23 = (pf_mask & 0x0C) != 0;
-        uint8_t pri = g->prior & 0x0F;
-        if (!pri) pri = 1;
-
-        for (int sub = 0; sub < 2; sub++) {
-            uint8_t c = sub ? pf_col_r : pf_col_l;
-            bool hfg = sub ? hires_fg_r : hires_fg_l;
-            uint8_t pm_c = has_pm01 ? pm01_col : pm23_col;
-            if (pri & 0x01) {       /* PM0-3 > PF0-3 > BK */
-                if (has_pm01 || has_pm23) {
-                    c = g->hires_line && hfg ? ((pm_c & 0xF0) | (g->colpf[1] & 0x0E)) : pm_c;
+            /* Hardware collision registers */
+            for (int i = 0; i < 4; i++) {
+                if (m_hit & (1u << i)) {
+                    g->m2pf[i] |= pf_mask;
+                    g->m2pl[i] |= p_hit;
                 }
-            } else if (pri & 0x02) {/* PM0-1 > PF0-3 > PM2-3 > BK */
-                if (has_pm01) c = g->hires_line && hfg ? ((pm01_col & 0xF0) | (g->colpf[1] & 0x0E)) : pm01_col;
-                else if (!has_pf01 && !has_pf23 && has_pm23) c = pm23_col;
-            } else if (pri & 0x04) {/* PF0-3 > PM0-3 > BK */
-                if (!has_pf01 && !has_pf23 && (has_pm01 || has_pm23)) c = pm_c;
-            } else {                /* PF0-1 > PM0-3 > PF2-3 > BK */
-                /* In hi-res modes the lit pixels keep PF1's luminance over a player too, so text
-                 * stays readable under a selection bar drawn with players (PRIOR = $08). */
-                if (!has_pf01 && (has_pm01 || has_pm23))
-                    c = g->hires_line && hfg ? ((pm_c & 0xF0) | (g->colpf[1] & 0x0E)) : pm_c;
+                if (p_hit & (1u << i)) {
+                    g->p2pf[i] |= pf_mask;
+                    g->p2pl[i] |= (uint8_t)(p_hit & ~(1u << i));
+                }
             }
-            if (sub == 0) col_lo = c;
-            else          col_hi = c;
+
+            /* 5th player mode (PRIOR bit 4): missiles take COLPF3 */
+            if (g->prior & 0x10) {
+                if (m_hit) {
+                    pf_mask |= 0x08;
+                    if (!g->hires_line) pf_col_l = pf_col_r = g->colpf[3];
+                }
+            } else {
+                p_hit |= m_hit;
+            }
+
+            /* Priority resolution (simplified standard PRIOR modes 1, 2, 4, 8) */
+            uint8_t pm01_col = (p_hit & 1) ? g->colpm[0] : g->colpm[1];
+            if ((g->prior & 0x20) && (p_hit & 3) == 3) pm01_col = g->colpm[0] | g->colpm[1];
+            uint8_t pm23_col = (p_hit & 4) ? g->colpm[2] : g->colpm[3];
+            if ((g->prior & 0x20) && (p_hit & 12) == 12) pm23_col = g->colpm[2] | g->colpm[3];
+
+            bool has_pm01 = (p_hit & 0x03) != 0;
+            bool has_pm23 = (p_hit & 0x0C) != 0;
+            bool has_pf01 = (pf_mask & 0x03) != 0;
+            bool has_pf23 = (pf_mask & 0x0C) != 0;
+            uint8_t pri = g->prior & 0x0F;
+            if (!pri) pri = 1;
+
+            for (int sub = 0; sub < 2; sub++) {
+                uint8_t c = sub ? pf_col_r : pf_col_l;
+                bool hfg = sub ? hires_fg_r : hires_fg_l;
+                uint8_t pm_c = has_pm01 ? pm01_col : pm23_col;
+                if (pri & 0x01) {       /* PM0-3 > PF0-3 > BK */
+                    if (has_pm01 || has_pm23) {
+                        c = g->hires_line && hfg ? ((pm_c & 0xF0) | (g->colpf[1] & 0x0E)) : pm_c;
+                    }
+                } else if (pri & 0x02) {/* PM0-1 > PF0-3 > PM2-3 > BK */
+                    if (has_pm01) c = g->hires_line && hfg ? ((pm01_col & 0xF0) | (g->colpf[1] & 0x0E)) : pm01_col;
+                    else if (!has_pf01 && !has_pf23 && has_pm23) c = pm23_col;
+                } else if (pri & 0x04) {/* PF0-3 > PM0-3 > BK */
+                    if (!has_pf01 && !has_pf23 && (has_pm01 || has_pm23)) c = pm_c;
+                } else {                /* PF0-1 > PM0-3 > PF2-3 > BK */
+                    /* In hi-res modes the lit pixels keep PF1's luminance over a player too, so text
+                     * stays readable under a selection bar drawn with players (PRIOR = $08). */
+                    if (!has_pf01 && (has_pm01 || has_pm23))
+                        c = g->hires_line && hfg ? ((pm_c & 0xF0) | (g->colpf[1] & 0x0E)) : pm_c;
+                }
+                if (sub == 0) col_lo = c;
+                else          col_hi = c;
+            }
         }
     }
 

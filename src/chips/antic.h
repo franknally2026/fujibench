@@ -36,8 +36,8 @@ enum {
 typedef struct {
     /* Registers ($D400-$D40F) */
     uint8_t dmactl;
-    /* P/M DMA is scheduled a cycle ahead (ANTIC has /HALT down before the cycle it takes), so a
-     * DMACTL write reaches it one cycle later than the rest. */
+    /* DMACTL as the DMA logic sees it, two cycles after a write (ANTIC has /HALT down before
+     * the cycle it takes) */
     uint8_t dmactl_dma, dmactl_wait;
     uint8_t chactl;
     uint16_t dlist;
@@ -55,7 +55,9 @@ typedef struct {
     int     lines;          /* 262 or 312 */
     int     vsync_y;        /* first of the three vertical sync lines: 251 or 275 */
     int     cycle_x;        /* 0..113 */
-    bool    wsync_halt;     /* holds RDY low until cycle 105 */
+    bool    wsync_halt;     /* RDY (pin 15) low in this cycle */
+    uint8_t dli_vs;         /* VSCROL as the DLI check took it, at the end of cycle 5 */
+    uint8_t wsync_arm;      /* WSYNC writes on their way to RDY: bit n: RDY falls n+1 cycle ends on */
 
     /* Display List execution state */
     uint8_t ir;             /* current Display List instruction byte */
@@ -70,21 +72,34 @@ typedef struct {
     bool    need_dlist;     /* fetch next Display List instruction on this scanline */
     bool    need_lms;       /* current IR has LMS (bit 6): fetch 2-byte MSC */
     uint16_t msc;           /* Memory Scan Counter (playfield VRAM pointer) */
-    uint16_t row_msc;       /* MSC at start of row (reused across scanlines of character modes) */
+    uint8_t  lms_lo;        /* low byte of an LMS or jump address until its high byte arrives */
 
-    /* Line buffer (48 bytes max for wide playfield) */
-    uint8_t line_chars[48]; /* latched character names or bitmap bytes */
-    uint8_t line_glyphs[48];/* fetched font bytes for character modes */
-    int     pf_cols;        /* columns in current mode line */
-    int     pf_fetch_idx;
-    int     ch_fetch_idx;
-    int     pf_start_cyc;   /* cycle where playfield fetches begin */
-    int     pf_step;        /* cycle spacing between PF fetches (1, 2, or 4) */
+    /* Playfield DMA clock: an 8-bit shift register whose ring is 2, 4 or 8 bits long by the
+     * mode's fetch rate. A bit is injected at playfield start and cleared at playfield stop;
+     * taps at bit 0, 2 and 3 request character name, bitmap and character data fetches. */
+    uint8_t pf_clk;
+    uint8_t pf_hscrol;      /* HSCROL as the playfield logic sees it, two cycles after a write */
+    uint8_t hscrol_wait;
+    uint8_t chbase_pf, chbase_wait;   /* CHBASE likewise */
+    uint8_t pf_req;         /* this cycle's playfield fetches: 1 name, 2 bitmap, 4 character data */
+    bool    virt_active;    /* playfield fetch with the bus not taken: ANTIC still latches it */
+    bool    ref_pending;    /* a refresh cycle blocked by DMA, waiting for a free cycle */
 
-    /* Player/Missile DMA latches for current scanline */
-    uint8_t pm_p[4];
-    uint8_t pm_m;
-    bool    pm_valid;
+    /* Line buffer: 48 bytes on a 63-step address counter (steps 48-62 have no RAM) */
+    uint8_t lb[48];
+    uint8_t lb_addr;
+    uint8_t lb_wr;          /* line buffer address of this cycle's name or bitmap fetch */
+    uint8_t names[4];       /* character names on their way to the data fetch, three cycles on */
+    uint8_t names_n;
+    uint8_t cur_name;       /* the name of this cycle's character data fetch */
+
+    /* Playfield shift register: data reaches it three (character) or four (bitmap) cycles
+     * after its fetch, then shifts 1 or 2 bits every 1, 2 or 4 color clocks by mode. */
+    uint8_t ld_data[8], ld_attr[8];
+    bool    ld_due[8];
+    uint8_t sr, sr_attr, sr_phase;
+    bool    hires_vbl;      /* line 247 was hires: vertical blank and sync stay off in the playfield */
+    uint8_t an_late;        /* last symbol, for the extra color clock of an odd HSCROL */
 
     /* DRAM refresh row counter */
     uint8_t refresh_row;
@@ -96,6 +111,10 @@ typedef struct {
     bool     ref_active;    /* true during refresh cycle (/REF pin 8 driven LOW) */
     bool     nmi_pulse;     /* /NMI pin 7 driven LOW for 2 cycles on NMI trigger */
     int      nmi_hold;
+    uint8_t  nmist_new;     /* NMIST bits set this cycle: an NMIRES write in the same cycle loses */
+    uint8_t  nmi_want;      /* the VBI/DLI flagged on cycle 7, sent on cycle 8 if NMIEN lets it */
+    uint8_t  nmi_req;       /* ... and NMIEN let it through as cycle 7 started */
+    bool     nmi_late;      /* NMIEN let it through only by a write on cycle 7: /NMI on cycle 9 */
     uint8_t  rnmi_prev;     /* edge detector on pin 6 (/RNMI) */
     uint8_t  lp_prev;       /* edge detector on pin 4 (/LP) */
 
@@ -117,7 +136,8 @@ void    antic_reset(antic_t *a);
 void    antic_begin_cycle(antic_t *a, int rnmi_pin, int lp_pin);
 
 /* Latch the byte read from the physical data bus D0..D7 at the end of PHI2
- * during an ANTIC DMA cycle. */
+ * during an ANTIC DMA cycle (halt_active), or a virtual one (virt_active): a playfield fetch
+ * the hardware keeps off the bus, which takes in whatever the bus carries. */
 void    antic_complete_dma(antic_t *a, uint8_t bus_data);
 
 /* Advance beam counters to the next cycle (returns true at end of frame). */

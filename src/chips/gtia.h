@@ -14,6 +14,9 @@
 /* gtia_cycle() returns the colors (and sets cur_csync, cur_lum, cur_hue) for the color clock before
  * the one it is given: place its output at cclk - GTIA_PIPE. */
 #define GTIA_PIPE 1
+/* Horizontal blank by GTIA's color clock count: the visible part of a line is $22-$DD (AHRM 6.6). */
+#define GTIA_HBLANK_END   0x22
+#define GTIA_HBLANK_START 0xDE
 
 typedef struct {
     /* Write registers ($D000-$D01F) */
@@ -31,9 +34,21 @@ typedef struct {
     uint8_t m2pl[4], p2pl[4];
     uint8_t trig_latch[4];
 
+    /* Player/missile shifters: shift registers, their two-bit width state machines and the
+     * position matches of the last two color clocks (bit 0-3 players, bit 4-7 missiles) */
+    uint8_t p_shift[4], m_shift[4];
+    uint8_t p_state[4], m_state[4];
+    uint8_t pm_match[2];
+    uint8_t hpos_at[228];   /* the objects whose HPOSP0-3/HPOSM0-3 are this count: the comparators */
+    uint8_t size_p[4], size_m;  /* the widths the state machines run at: SIZEP0-3/SIZEM a clock later */
+    /* P/M DMA on the bus: whether this horizontal blank has seen ANTIC halt the CPU yet, and which
+     * cycle after that first halt comes next (1 = the missile cycle, 0 = none pending) */
+    bool    pm_dma_seen;
+    uint8_t pm_dma_slot;
+
     /* Video scan tracking synchronized to AN0..AN2 sync commands */
-    int     scan_y;
-    int     color_clk;      /* 0..227 color clocks across the line (2 per machine cycle) */
+    int     scan_y;         /* the line and color clock (0..227, 2 per machine cycle) of the last gtia_cycle */
+    int     color_clk;
     bool    pal;            /* the PAL chip (CO14889): reads $01 at $D014 and encodes PAL color */
     bool    hblank;
     bool    vblank;
@@ -69,7 +84,10 @@ void    gtia_write(gtia_t *g, uint8_t addr, uint8_t data);
 /* Process one color clock (2 hires pixels) from the physical AN0..AN2 pins,
  * update collision registers, set LUM0..3/COL/CSYNC pin outputs, and return
  * the two hires pixel palette indices (lo_byte = left pixel, hi_byte = right pixel). */
-uint16_t gtia_cycle(gtia_t *g, uint8_t an_bits, int scan_y, int cycle_x,
-                    uint8_t pm_dma_p[4], uint8_t pm_dma_m, bool pm_dma_valid);
+uint16_t gtia_cycle(gtia_t *g, uint8_t an_bits, int scan_y, int cycle_x);
+
+/* The end of a machine cycle (PHI2 falling): /HALT low (halt) and the byte on the data bus, which GTIA
+ * takes for player/missile graphics in the DMA cycles (see gtia.c). */
+void    gtia_bus_cycle(gtia_t *g, bool halt, uint8_t data);
 
 #endif

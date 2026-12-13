@@ -242,14 +242,13 @@ static void border_case(void) {
     gtia_write(&g, 0x17, 0x0E);     /* COLPF1 */
     gtia_write(&g, 0x18, 0x94);     /* COLPF2 */
     gtia_write(&g, 0x1A, 0x00);     /* COLBK */
-    uint8_t pm[4] = { 0, 0, 0, 0 };
     /* GTIA sends each color clock's color on the clock after it (GTIA_PIPE), so every call
      * returns the clock given to the call before. */
-    gtia_cycle(&g, 3, 100, 0, pm, 0, false);                    /* horizontal blank, high resolution next */
-    gtia_cycle(&g, 0, 100, 40, pm, 0, false);
-    uint16_t border = gtia_cycle(&g, 4, 100, 60, pm, 0, false);    /* clock 40 */
-    uint16_t field = gtia_cycle(&g, 7, 100, 61, pm, 0, false);     /* clock 60 */
-    uint16_t lit = gtia_cycle(&g, 0, 100, 62, pm, 0, false);       /* clock 61 */
+    gtia_cycle(&g, 3, 100, 0);                    /* horizontal blank, high resolution next */
+    gtia_cycle(&g, 0, 100, 40);
+    uint16_t border = gtia_cycle(&g, 4, 100, 60);    /* clock 40 */
+    uint16_t field = gtia_cycle(&g, 7, 100, 61);     /* clock 60 */
+    uint16_t lit = gtia_cycle(&g, 0, 100, 62);       /* clock 61 */
     CHECK((border & 0xFF) == 0x00 && (border >> 8) == 0x00);
     CHECK((field & 0xFF) == 0x94 && (field >> 8) == 0x94);
     CHECK((lit & 0xFF) == 0x9E && (lit >> 8) == 0x9E);

@@ -49,7 +49,10 @@ void antic_cycle_end(block_t *b, bool rw_read, uint16_t addr, uint8_t data, bool
                      bool res_low, antic_cycle_t *next) {
     antic_t *a = &self(b)->an;
     if (a->halt_active) antic_complete_dma(a, data);
-    else if (!rw_read && mine(addr)) antic_write(a, (uint8_t)addr, data);
+    else {
+        if (a->virt_active) antic_complete_dma(a, data);   /* a virtual fetch takes in the bus */
+        if (!rw_read && mine(addr)) antic_write(a, (uint8_t)addr, data);
+    }
     if (res_low) a->nmien = 0;
     antic_end_cycle(a);
     antic_begin_cycle(a, !rnmi_low, !lp_low);

@@ -566,8 +566,7 @@ static void xl_run_pin(atari800_t *a, int cycles) {
         uint16_t cols0 = 0;
         if (!p_gt->dead) {
             uint8_t an_in = (uint8_t)(pin_in(s, p_gt, 18) | (pin_in(s, p_gt, 19) << 1) | (pin_in(s, p_gt, 20) << 2));
-            cols0 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2,
-                               a->antic.pm_p, a->antic.pm_m, a->antic.pm_valid);
+            cols0 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2);
             net_sim_mark_dirty(s, a->p_gtia);
             net_sim_settle(s);
         }
@@ -617,10 +616,11 @@ static void xl_run_pin(atari800_t *a, int cycles) {
         xs_leads_settle(a);
 
         uint16_t cols1 = 0;
+        bool gt_halt = false;       /* GTIA's /HALT for this cycle, before ANTIC puts out the next */
         if (!p_gt->dead) {
+            gt_halt = !pin_in(s, p_gt, 26);
             uint8_t an_in = (uint8_t)(pin_in(s, p_gt, 18) | (pin_in(s, p_gt, 19) << 1) | (pin_in(s, p_gt, 20) << 2));
-            cols1 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2 + 1,
-                               a->antic.pm_p, a->antic.pm_m, false);
+            cols1 = gtia_cycle(&a->gtia, an_in, a->antic.scan_y, a->antic.cycle_x * 2 + 1);
             if (a->gtia.gractl & 0x04)
                 for (int t = 0; t < 4; t++)
                     if (!pin_in(s, p_gt, 8 + t)) a->gtia.trig_latch[t] = 0;
@@ -668,8 +668,9 @@ static void xl_run_pin(atari800_t *a, int cycles) {
 
         sio_port_pin_step(a);       /* the block cabled to the SIO jack */
 
-        if (!p_an->dead && a->antic.halt_active)
+        if (!p_an->dead && (a->antic.halt_active || a->antic.virt_active))
             antic_complete_dma(&a->antic, (uint8_t)ic_read_bus(s, p_an, antic_data_pins, 8));
+        if (!p_gt->dead) gtia_bus_cycle(&a->gtia, gt_halt, (uint8_t)ic_read_bus(s, p_gt, gtia_data_pins, 8));
         if (!p_cpu->dead && !a->xl_halted && pin_in(s, p_cpu, 37) && (a->cpu_pins & M6502_RW))
             M6502_SET_DATA(a->cpu_pins, (uint8_t)ic_read_bus(s, p_cpu, cpu6502_data_pins, 8));
 
