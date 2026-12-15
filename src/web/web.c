@@ -33,6 +33,7 @@
 #include "blocks/apple2/apple2.h"
 #include "blocks/disk2_card/disk2_card.h"
 #include "blocks/disk2_drive/disk2_drive.h"
+#include "blocks/floppy525/floppy525.h"
 #include "blocks/atari810/atari810.h"
 #include "sio_cable.h"
 #include "paste.h"
@@ -521,7 +522,8 @@ WC_EXPORT double wc_scope_rate(void) { return board ? atari800_cpu_hz(board) * A
  * noise. */
 
 static const block_class_t *const KINDS[] = { &ATARI_800_BLOCK, &ATARI_800XL_BLOCK, &ATARI_130XE_BLOCK, &APPLE2_BLOCK,
-                                              &DISK2_CARD_BLOCK, &DISK2_DRIVE_BLOCK, &JOYSTICK_BLOCK, &ATARI810_BLOCK };
+                                              &DISK2_CARD_BLOCK, &DISK2_DRIVE_BLOCK, &JOYSTICK_BLOCK, &ATARI810_BLOCK,
+                                              &FLOPPY525_BLOCK };
 
 static bool is_computer(const block_class_t *cls) {
     return cls == &ATARI_800_BLOCK || cls == &ATARI_800XL_BLOCK || cls == &ATARI_130XE_BLOCK || cls == &APPLE2_BLOCK;

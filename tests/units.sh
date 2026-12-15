@@ -18,6 +18,8 @@ run link_time tests/blocks/link_time_test.c src/graph/graph.c
 run tight_time tests/blocks/tight_time_test.c src/graph/graph.c
 run seat tests/blocks/seat_test.c src/graph/graph.c
 run port_in_run tests/blocks/port_in_run_test.c src/graph/graph.c
+# the 5.25" floppy mechanism at its 34 pin and power connectors (-O2: it runs 5 s of drive time)
+run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c src/flux.c src/graph/graph.c src/graph/state.c -lm
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c

@@ -231,6 +231,13 @@ Atari:
 | `d810-internal` | per connector | the 810's side, rear and analog board connectors |
 | `vbxe-socket` | 40 | the GTIA socket VBXE 2.1 plugs into, and its flying leads |
 
+Floppy drives:
+
+| Family | Pins | Where |
+| --- | --- | --- |
+| `floppy-34` | 34 | Shugart/PC 34 pin floppy interface: a 5.25" mechanism's J1 (`floppy525`), a controller board's drive header (XF551 JP4) |
+| `floppy-power-4` | 4 | a floppy mechanism's 4 pin power connector (+12 V, 0 V, 0 V, +5 V) |
+
 Apple II:
 
 | Family | Pins | Where |

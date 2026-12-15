@@ -45,6 +45,7 @@ src/chips/chips_impl.c src/logic.c
 src/tv.c src/vidout.c src/graph/graph.c src/graph/state.c src/net_sim_state.c src/blocks/cart/cart.c firmware/cart/mapper.c
 src/blocks/atari810/atari810.c src/bench_cart.c src/blocks/monitor/monitor.c src/blocks/joystick/joystick.c src/bench_joystick.c
 src/blocks/apple2/apple2.c src/blocks/disk2_card/disk2_card.c src/blocks/disk2_drive/disk2_drive.c
+src/blocks/floppy525/floppy525.c
 roms/altirraos_800.c roms/altirraos_xl.c roms/altirra_basic.c roms/fuji_basic.c roms/drive810_fw.c
 ${WEB_EXTRA_SRC:-}
 "
