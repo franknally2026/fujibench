@@ -18,6 +18,10 @@ run link_time tests/blocks/link_time_test.c src/graph/graph.c
 run tight_time tests/blocks/tight_time_test.c src/graph/graph.c
 run seat tests/blocks/seat_test.c src/graph/graph.c
 run port_in_run tests/blocks/port_in_run_test.c src/graph/graph.c
+# Atari 1050: the UDN-5713M stepper driver (U2/U3) at its pins, and the Tandon TM50-1 mechanism at
+# its harness connectors J6/J10/J11/J14/J15 and the spindle belt (-O2: about 1.5 s of drive time)
+run udn5713m tests/blocks/udn5713m_test.c src/blocks/udn5713m/udn5713m.c src/graph/graph.c src/graph/state.c
+run tm50 -O2 tests/blocks/tm50_test.c src/blocks/tm50/tm50.c src/flux.c src/graph/graph.c src/graph/state.c -lm
 # the 5.25" floppy mechanism at its 34 pin and power connectors (-O2: it runs 5 s of drive time)
 run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c src/flux.c src/graph/graph.c src/graph/state.c -lm
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
