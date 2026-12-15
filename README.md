@@ -1,10 +1,14 @@
 # fujibench
 
+> **Note:** this repository is a fork of fujibench by carrierprincess. The original repository has been
+> deleted, so work continues here on top of its full history. fujibench.com and the services it hosted
+> were run by the original developer and are not part of this repository.
+
 **Open up a 1979 Atari 800, a 1983 Atari 800XL or a 1985 Atari 130XE. Pull a chip. Watch it break the way the real one does.**
 
 fujibench is three working Atari computers, the 800, the 800XL and the 130XE, built out of their actual circuit boards, with an 810 disk drive and a FujiNet on the serial bus that any of them can use. Every chip, resistor, connector and copper trace from the original schematics is in there, wired exactly as Atari wired it. You can boot them, play with them, and then take them apart: lift a pin, pull a memory chip, kill a power rail, and see what happens on the screen.
 
-**Try it in your browser at [fujibench.com](https://fujibench.com).** The start card sets up a scene in one click: boot from the internet through a FujiNet, call a live bulletin board, load a floppy, type BASIC, break the hardware or watch the video signal.
+**Run it in your browser** by building the web bench (see [Try it](#try-it)). The start card sets up a scene in one click: boot from the internet through a FujiNet, call a live bulletin board, load a floppy, type BASIC, break the hardware or watch the video signal.
 
 Nothing is faked. There is no table of "if this chip is missing, show that symptom". The machine runs because the signals travel through the same wires the real one has, so when you break something, the failure comes out of the circuit by itself.
 
@@ -37,8 +41,8 @@ Nothing is faked. There is no table of "if this chip is missing, show that sympt
 ## Try it
 
 The bench is a page: blocks on a desk (computers, televisions, cartridges, drives, joysticks) joined
-by cables, over the simulator built as WebAssembly. Try it at [fujibench.com](https://fujibench.com),
-or build and run it yourself (needs the Emscripten SDK and Node.js):
+by cables, over the simulator built as WebAssembly. Build and run it yourself (needs the Emscripten
+SDK and Node.js):
 
 ```sh
 tools/build_web.sh                  # the simulator, into ui/public/sim/

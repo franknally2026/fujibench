@@ -40,4 +40,4 @@ C64/
 All of this is early work and changes often. MANIFEST.TXT lists every file
 with its size, its SHA-256 and the source commit it was built from.
 
-Source: https://fujibench.com
+Source: https://github.com/franknally2026/fujibench
