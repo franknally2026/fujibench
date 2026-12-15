@@ -267,6 +267,30 @@ static void xs_update(atari800_t *a) {
 }
 
 /* A clear of the position's fault puts the board's chip back in an empty socket. */
+/* The 130XE's EMMU build (parameter "emmu"): U34's chip model, also as the socket's own chip,
+ * and U35 fitted or not. The caller rebuilds. */
+static void xe_apply_emmu(atari800_t *a) {
+    if (!a->xe || a->p_xe_emmu < 0) return;
+    net_sim_t *s = &a->sim;
+    const ic_type_t *t = a->xe_custom_emmu ? &IC_EMMU_C025953 : &IC_EMMU;
+    bool chip_in = true;
+    for (int i = 0; i < a->nxs; i++)
+        if (a->xs[i].part == a->p_xe_emmu) {
+            a->xs[i].stock = t;
+            chip_in = a->xs[i].state == XS_CHIP;
+        }
+    if (chip_in) {
+        sim_part_t *p = &s->parts[a->p_xe_emmu];
+        free(p->state);
+        p->state = NULL;
+        p->state_size = 0;
+        ic_bind_type(s, a->p_xe_emmu, t);
+        if (p->reset) p->reset(s, p);
+        net_sim_mark_dirty(s, a->p_xe_emmu);
+    }
+    if (a->p_xe_u35 >= 0) s->parts[a->p_xe_u35].removed = a->xe_custom_emmu;
+}
+
 static bool xs_empty_ok(const atari800_t *a, int part) {
     for (int i = 0; i < a->nxs; i++)
         if (a->xs[i].part == part) return a->xs[i].state != XS_CHIP;

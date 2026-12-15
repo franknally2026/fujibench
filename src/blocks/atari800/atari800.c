@@ -199,6 +199,7 @@ static bool xe_bank_access(uint16_t ad, uint8_t portb, bool antic);
 static void xe_ext_load(atari800_t *a);
 static void xe_ext_store(atari800_t *a);
 static void xs_update(atari800_t *a);
+static void xe_apply_emmu(atari800_t *a);
 static bool xs_empty_ok(const atari800_t *a, int part);
 static uint8_t xs_fast_access(atari800_t *a, uint16_t ad, bool write, uint8_t wdata, bool antic, bool refresh);
 static uint8_t xl_dram_peek(const atari800_t *a, uint16_t addr);
@@ -653,6 +654,15 @@ static const char *computer_set(block_t *b, const char *key, const char *value) 
         if (a->nxs > 1) net_sim_mark_dirty(&a->sim, a->xs[1].part);
         return NULL;
     }
+    if (!strcmp(key, "emmu") && a->xe) {
+        /* U34/U35: "pal" = PAL16L8 with U35 (74LS95), "custom" = Atari's C025953 and no U35 */
+        if (!strcmp(value, "custom")) a->xe_custom_emmu = true;
+        else if (!strcmp(value, "pal")) a->xe_custom_emmu = false;
+        else return "emmu is custom (C025953, no U35) or pal (PAL16L8 with U35)";
+        xe_apply_emmu(a);
+        atari800_rebuild(a);
+        return NULL;
+    }
     if (strcmp(key, "standard")) return "no such setting: there is standard";
     if (!strcmp(value, "PAL")) atari800_set_pal_fitted(a, true);
     else if (!strcmp(value, "NTSC")) atari800_set_pal_fitted(a, false);
@@ -662,6 +672,7 @@ static const char *computer_set(block_t *b, const char *key, const char *value) 
 
 static void computer_params(block_t *b, void (*put)(void *ctx, const char *key, const char *value), void *ctx) {
     put(ctx, "standard", atari800_pal_fitted(b->self) ? "PAL" : "NTSC");
+    if (((atari800_t *)b->self)->xe) put(ctx, "emmu", ((atari800_t *)b->self)->xe_custom_emmu ? "custom" : "pal");
 }
 
 /* ---- save states ----
@@ -711,7 +722,7 @@ static void computer_save(block_t *b, state_out_t *o) {
     atari800_t *a = b->self;
     if (a->vb.fitted) { state_out_fail(o, "its VBXE board cannot be saved yet"); return; }
     mark_rom_parts(a);
-    state_u8(o, a->pal);
+    state_u8(o, (uint8_t)(a->pal | (a->xe_custom_emmu << 1)));   /* the parts fitted: bit 0 PAL, bit 1 custom EMMU */
     net_sim_save(&a->sim, o);
     state_put_struct(o, "Atari computer", a, offsetof(atari800_t, screen), sizeof *a, save_keep, SAVE_NKEEP);
     state_blob(o, a->screen, (size_t)GTIA_SCREEN_W * GTIA_SCREEN_H * sizeof *a->screen);
@@ -730,9 +741,15 @@ static void computer_save(block_t *b, state_out_t *o) {
 static const char *computer_load(block_t *b, state_in_t *in) {
     atari800_t *a = b->self;
     if (a->vb.fitted) return "its VBXE board cannot be loaded yet";
-    bool pal = state_get_u8(in);
+    uint8_t fitted = state_get_u8(in);
     if (!state_ok(in)) return NULL;
+    bool pal = fitted & 1, custom = (fitted >> 1) & 1;
     if (pal != a->pal) atari800_set_pal_fitted(a, pal);      /* the parts it was saved with */
+    if (a->xe && custom != a->xe_custom_emmu) {
+        a->xe_custom_emmu = custom;
+        xe_apply_emmu(a);
+        atari800_rebuild(a);
+    }
     mark_rom_parts(a);
     if (!net_sim_load(&a->sim, in)) return NULL;
     bool xl = a->xl, xe = a->xe;
@@ -1668,7 +1685,8 @@ static bool board_is_healthy(const atari800_t *a) {
         bool cart_fitting = i == a->p_left_cart || i == a->p_right_cart || i == a->p_lc_edge ||
                             !strncmp(p->ref, "LC_", 3);
         bool vbxe_fitting = a->vb.fitted && i == a->p_xe_ya1;    /* the crystal comes out for VBXE */
-        if (!cart_fitting && !vbxe_fitting && !xs_empty_ok(a, i)) return false;
+        bool emmu_fitting = a->xe_custom_emmu && i == a->p_xe_u35;  /* no U35 beside the custom EMMU */
+        if (!cart_fitting && !vbxe_fitting && !emmu_fitting && !xs_empty_ok(a, i)) return false;
     }
     for (int c = 0; c < CARD_COUNT; c++)
         if (a->card_removed[c]) return false;
@@ -2315,6 +2333,8 @@ static void reset_left_cart_sockets(atari800_t *a) {
 
 void atari800_rebuild(atari800_t *a) {
     net_sim_t *s = &a->sim;
+    /* the custom-EMMU 130XE has no U35: not a fault, so clearing faults does not fit one */
+    if (a->xe && a->xe_custom_emmu && a->p_xe_u35 >= 0) s->parts[a->p_xe_u35].removed = true;
     if (a->nxs) xs_update(a);           /* XL and 130XE sockets: what each position holds now */
 
     net_sim_join_begin(s);

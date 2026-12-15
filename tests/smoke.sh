@@ -51,6 +51,9 @@ start "boot --xe at pin level" "Ready" "" -- $BIN --xe --no-fast --headless 300 
 xbank=$'? "BANK";:POKE 54017,225:POKE 16384,255:? PEEK(16384):POKE 54017,253\n'
 start "130XE, bank DRAM U28 pulled while running: banks lose bit 2" "BANK251" "" -- env A800HW_TYPE="$xbank" $BIN --xe --headless 1200 --at 100:U28:removed --text
 start "130XE, bank DRAM U28 pulled at power-on: a program loads" "HELLO FROM" "BOOT ERROR" -- $BIN --xe --headless 300 --fault U28:removed --text carts/hello800.xex
+# the stock build of U34/U35: Atari's C025953 latches HALT itself, U35 is not fitted
+start "130XE with the custom EMMU boots at pin level" "Ready" "" -- $BIN --xe --emmu custom --no-fast --headless 300 --text
+start "130XE with the custom EMMU banks memory" "BANK255" "" -- env A800HW_TYPE="$xbank" $BIN --xe --emmu custom --headless 1200 --text
 finish
 
 # --- the television on the RF cable and on the monitor jack

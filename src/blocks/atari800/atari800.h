@@ -284,6 +284,8 @@ typedef struct atari800 {
     port_t *xs_plug_port[XS_MAX + XT_MAX];
     int xs_nplug;
     bool pb6_wire;                      /* board mod: PIA pin 16 to U34 pin 12 */
+    bool xe_custom_emmu;                /* U34 is Atari's C025953 (latches HALT itself) and U35 is not
+                                         * fitted; otherwise the PAL16L8 with U35 (74LS95) latching HALT */
     /* the plugged holes that carry something, for the fast path's cycle (xs_update builds it) */
     #define XS_HOLES (XS_MAX * XS_PINS + XT_MAX)
     int xs_nh;
@@ -373,7 +375,7 @@ typedef struct atari800 {
     /* 130XE board (atari800_create_xe): an XL with FREDDIE, the EMMU and a second RAM bank */
     bool    xe;
     int     p_xe_ram[16];             /* U9-U16 main bank D0-D7, U26-U33 extended bank D0-D7 */
-    int     p_xe_freddie, p_xe_emmu, p_xe_c200, p_xe_r200;
+    int     p_xe_freddie, p_xe_emmu, p_xe_c200, p_xe_r200, p_xe_u35;
     uint8_t *xe_ext;                  /* extended bank (4 x 16K) while the fast path runs */
     double  xe_top_v;                 /* C200's driven end: the R39/R40 junction */
     uint8_t xl_os_rom[0x4000];        /* U5 reads this copy */

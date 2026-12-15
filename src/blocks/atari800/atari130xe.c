@@ -4,8 +4,11 @@
  * set, and shares the XL's bus cycle, chip callbacks and taps. This file holds what its board
  * does differently:
  *   - U6 FREDDIE (C061991) replaces the XL's address muxes, delay line, /RAS-/CAS gate and latch.
- *   - U34 (PAL16L8, the board's alternative to the C025953 EMMU) and U35 (74LS95) bank the
- *     second 64K into $4000-$7FFF from PORTB bits 2-5, for the CPU and ANTIC separately.
+ *   - U34 and U35 bank the second 64K into $4000-$7FFF from PORTB bits 2-5, for the CPU and
+ *     ANTIC separately. Two builds, the computer's parameter "emmu": "pal" (default), U34 a
+ *     PAL16L8 with U35 (74LS95) latching HALT; "custom", U34 Atari's own C025953, which latches
+ *     HALT itself, and U35 not fitted (XE Field Service Manual, Figure 2-1: "U35 is an alternate
+ *     for the custom array and must be used in combination with PAL16L8 or GAL16V8").
  *   - U9-U16 hold the main 64K on /CASlow, U26-U33 the extended 64K on /CAShigh.
  *   - U19 (NE555) is the power-on and RESET-key reset: C200 couples the R39/R40 node into its
  *     trigger and threshold, so a reset comes at power-on and when the RESET key is released.
@@ -109,6 +112,47 @@ static const ic_type_t IC_EMMU = {
     "A14:T A15:T PB2:T PB3:T PB4:T /CAS:T I7:T I8:T I9:T GND:P "
     "MHALT:T NC:T HALT:T /CASBNK:O /CASMAN:O FA14:O FA15:O PB5:T PHI2:T VCC:P",
     emmu_eval, 0, 0, 0, TECH_TTL
+};
+
+/* U34 as Atari's own C025953: the same decode, with HALT latched inside on the falling edge of PHI2
+ * (pin 19) instead of read from U35 on pin 11. The drawing names pin 11 MHALT, but on a stock
+ * board nothing drives it (U35 is not fitted), so the chip cannot depend on it: the model leaves
+ * it unread. What else the custom chip does on pin 11, if anything, is not documented here. */
+typedef struct { uint8_t mhalt, phi2; } emmuc_state_t;
+static void emmuc_eval(net_sim_t *s, sim_part_t *p) {
+    emmuc_state_t *st = p->state;
+    uint16_t ad = (uint16_t)((pin_in(s, p, 1) << 14) | (pin_in(s, p, 2) << 15));
+    uint8_t pb = (uint8_t)((pin_in(s, p, 3) << 2) | (pin_in(s, p, 4) << 3) | (pin_in(s, p, 5) << 4) |
+                           (pin_in(s, p, 18) << 5));
+    bool bank = xe_bank_access(ad, pb, !st->mhalt);
+    int cas = pin_in(s, p, 6), phi2 = pin_in(s, p, 19);
+    pin_out(s, p, 16, DRV_BIT(bank ? (pb >> 2) & 1 : (ad >> 14) & 1));
+    pin_out(s, p, 17, DRV_BIT(bank ? (pb >> 3) & 1 : (ad >> 15) & 1));
+    pin_out(s, p, 15, DRV_BIT(!bank && phi2 ? cas : 1));
+    pin_out(s, p, 14, DRV_BIT(bank && phi2 ? cas : 1));
+}
+static void emmuc_commit(net_sim_t *s, sim_part_t *p) {
+    emmuc_state_t *st = p->state;
+    int phi2 = pin_in(s, p, 19);
+    if (st->phi2 && !phi2) {
+        uint8_t h = (uint8_t)pin_in(s, p, 13);
+        if (h != st->mhalt) {
+            st->mhalt = h;
+            net_sim_mark_dirty(s, (int)(p - s->parts));
+        }
+    }
+    st->phi2 = (uint8_t)phi2;
+}
+static void emmuc_reset(net_sim_t *s, sim_part_t *p) {
+    (void)s;
+    emmuc_state_t *st = p->state;
+    st->mhalt = st->phi2 = 1;
+}
+static const ic_type_t IC_EMMU_C025953 = {
+    "EMMU (C025953)",
+    "A14:T A15:T PB2:T PB3:T PB4:T /CAS:T I7:T I8:T I9:T GND:P "
+    "P11:T NC:T HALT:T /CASBNK:O /CASMAN:O FA14:O FA15:O PB5:T PHI2:T VCC:P",
+    emmuc_eval, emmuc_commit, emmuc_reset, sizeof(emmuc_state_t), TECH_TTL
 };
 
 /* 74LS95 4-bit shift register: with MODE (6) low, a falling edge on CLK1 (9) shifts SER (1)

@@ -805,6 +805,7 @@ static atari800_t *xl_create_board(bool with_basic, bool xe) {
         a->p_xe_ya1 = net_sim_find_part(s, "YA1");
         a->p_pal_y2 = net_sim_find_part(s, "Y2");
         a->p_xe_emmu    = net_sim_find_part(s, "U34");
+        a->p_xe_u35     = net_sim_find_part(s, "U35");
         a->p_xe_c200    = net_sim_find_part(s, "C200");
         a->p_xe_r200    = net_sim_find_part(s, "R200");
         a->p_c49 = a->p_q8 = -1;

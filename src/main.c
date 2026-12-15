@@ -71,6 +71,7 @@ static struct {
     bool vbxe;
     const char *vbxe_shot;
     bool pal;
+    const char *emmu;          /* --emmu custom|pal: the 130XE's U34/U35 build */
     const char *tv_shot;        /* PNG of what the TV set shows at the end of a headless run */
     int  tv_std;                /* -1: the set that matches the machine */
     bool tv_monitor;            /* use the monitor jack, not RF */
@@ -533,6 +534,7 @@ static void usage(const char *prog) {
            "  --800                 bench the Atari 800 board instead of the 800XL\n"
            "  --xl                  bench the Atari 800XL board (the default)\n"
            "  --xe                  bench the Atari 130XE board (128K) instead of the 800XL\n"
+           "  --emmu custom|pal     130XE U34/U35: Atari's C025953 and no U35, or a PAL16L8 with U35 (default)\n"
            "  --text                print 40x24 screen text read optically from GTIA pixels\n"
            "  --text-every N        print the screen text every N frames as well\n"
            "  --shot FILE.png       save 384x240 NTSC monitor output to PNG\n"
@@ -584,6 +586,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--fujinet")) args.fujinet = true;
         else if (!strcmp(a, "--vbxe")) args.vbxe = true;
         else if (!strcmp(a, "--pal")) args.pal = true;
+        else if (!strcmp(a, "--emmu") && i + 1 < argc) args.emmu = argv[++i];
         else if (!strcmp(a, "--tv-shot") && i + 1 < argc) args.tv_shot = argv[++i];
         else if (!strcmp(a, "--tv") && i + 1 < argc) args.tv_std = !strcasecmp(argv[++i], "pal") ? TV_STD_PAL : TV_STD_NTSC;
         else if (!strcmp(a, "--tv-monitor")) args.tv_monitor = true;
@@ -647,6 +650,11 @@ int main(int argc, char **argv) {
         if (args.fujinet) bench_fujinet_set_attached(board, true);
     }
     if (args.pal) { atari800_set_pal_fitted(board, true); atari800_power_on(board); }
+    if (args.emmu) {
+        const char *why = block_set(&board->blk, "emmu", args.emmu);
+        if (why) { fprintf(stderr, "--emmu: %s\n", why); return 2; }
+        atari800_power_on(board);
+    }
     if (args.vbxe && !atari800_set_vbxe_fitted(board, true))
         fprintf(stderr, "VBXE needs the 130XE (--xe) and a build with the VBXE core (Verilator)\n");
     /* Headless runs go faster than real time, so a network wait would stretch into an SIO timeout:
