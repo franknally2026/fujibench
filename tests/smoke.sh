@@ -45,6 +45,12 @@ for m in "--800" "--xl" "--xe" "--xe --pal"; do
     done
 done
 start "boot --xe at pin level" "Ready" "" -- $BIN --xe --no-fast --headless 300 --text
+# a pulled extended-bank DRAM costs the banks its data bit and nothing else: pulled while the fast
+# path runs (the fast path's RAM must go back to the chips that stay), and pulled at power-on (a
+# program still loads into main memory)
+xbank=$'? "BANK";:POKE 54017,225:POKE 16384,255:? PEEK(16384):POKE 54017,253\n'
+start "130XE, bank DRAM U28 pulled while running: banks lose bit 2" "BANK251" "" -- env A800HW_TYPE="$xbank" $BIN --xe --headless 1200 --at 100:U28:removed --text
+start "130XE, bank DRAM U28 pulled at power-on: a program loads" "HELLO FROM" "BOOT ERROR" -- $BIN --xe --headless 300 --fault U28:removed --text carts/hello800.xex
 finish
 
 # --- the television on the RF cable and on the monitor jack

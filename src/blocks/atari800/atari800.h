@@ -134,6 +134,7 @@ typedef struct atari800 {
     bool        fast_active;        /* currently running the fast path */
     bool        healthy;            /* no faults, no pulled parts (recomputed on rebuild) */
     bool        fast_cpu_clock;     /* 6502 gets a clock this cycle (last cycle was not DMA) */
+    bool        fast_board_ram;     /* fast_enter copied the board's DRAMs into fram; fast_leave puts them back */
     bool        fast_pokey_irq;     /* POKEY /IRQ as its pin showed it before last cycle's writes */
     bool        fast_rdy;           /* RDY as ANTIC drove it last cycle, which the 6502 takes now */
     uint8_t    *fram;               /* 48K RAM image while the fast path runs */
@@ -271,6 +272,7 @@ typedef struct atari800 {
     bool xs_any;                        /* some position holds a plug or nothing */
     bool xs_fast;                       /* the fast path can make its cycles on the sockets */
     bool xs_board_ram;                  /* ... with the board's own DRAMs and EMMU in their sockets */
+    bool xs_mem_plug;                   /* a plug is in the MMU, EMMU or a DRAM position: the RAM is behind the sockets */
     bool xs_os_plug;                    /* U5 holds a plug or nothing: the OS ROM is not the board's */
     bool xs_basic_plug;                 /* U4 likewise, for the BASIC ROM */
     bool xs_mmu_chip;                   /* the board's own MMU decodes (no MMU position, or its chip in it) */

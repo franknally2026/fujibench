@@ -227,6 +227,9 @@ static void xs_update(atari800_t *a) {
     a->xs_fast = a->nxs > 0 && ((mmu_plug && (mem_chips == 0 || mem_chips == mem_n)) ||
                                 (a->xs_mmu_chip && mem_chips == mem_n));
     a->xs_board_ram = a->xs_fast && mem_chips == mem_n;
+    a->xs_mem_plug = false;
+    for (int i = 0; i < a->nxs; i++)
+        if (a->xs[i].kind != XK_OS && a->xs[i].kind != XK_BASIC && a->xs[i].state == XS_PLUG) a->xs_mem_plug = true;
     bool leads = false;
     for (int k = 0; k < a->nxt; k++) if (a->xt[k].port->link) leads = true;
     a->xs_rom_only = a->xs_fast && a->xs_mmu_chip && a->xs_board_ram && !leads;

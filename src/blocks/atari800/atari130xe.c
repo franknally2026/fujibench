@@ -335,7 +335,7 @@ static uint8_t xe_dram_peek(const atari800_t *a, int bank, uint16_t ad) {
     uint8_t v = 0;
     for (int bit = 0; bit < 8; bit++) {
         int pi = a->p_xe_ram[bank * 8 + bit];
-        if (pi < 0) continue;
+        if (pi < 0 || a->sim.parts[pi].removed) continue;     /* a pulled chip holds no bit here */
         const dram4164_state_t *st = a->sim.parts[pi].state;
         if (st && st->cells[cell]) v |= (uint8_t)(1u << bit);
     }
@@ -346,7 +346,7 @@ static void xe_dram_poke(atari800_t *a, int bank, uint16_t ad, uint8_t val) {
     int cell = xe_dram_cell(ad);
     for (int bit = 0; bit < 8; bit++) {
         int pi = a->p_xe_ram[bank * 8 + bit];
-        if (pi < 0) continue;
+        if (pi < 0 || a->sim.parts[pi].removed) continue;     /* a pulled chip takes nothing */
         dram4164_state_t *st = a->sim.parts[pi].state;
         if (st) st->cells[cell] = (val >> bit) & 1;
     }

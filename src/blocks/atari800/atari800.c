@@ -1701,6 +1701,7 @@ static void fast_enter(atari800_t *a) {
     if (a->xl && board_ram)
         for (uint32_t ad = 0; ad < 0x10000u; ad++) a->fram[ad] = xl_dram_peek(a, (uint16_t)ad);
     if (a->xe && board_ram) xe_ext_load(a);
+    a->fast_board_ram = board_ram;
     if (!a->xl)
         for (uint32_t ad = 0; ad < 0xC000u; ad++) a->fram[ad] = dram_peek_chips(a, (uint16_t)ad);
     a->fast_cpu_clock = (a->seen_phi0 == 0x03);
@@ -1711,7 +1712,10 @@ static void fast_enter(atari800_t *a) {
 static void fast_leave(atari800_t *a) {
     a->fast_active = false;
     for (int k = 0; k < a->nslots; k++) net_sim_mark_dirty(&a->sim, a->slot[k].part);
-    bool board_ram = !a->xs_any || a->xs_board_ram;
+    /* What fast_enter copied goes back, whatever the sockets hold now: a fault that pulls a DRAM
+     * is applied (xs_update) before the switch to pin level, and the RAM the fast path wrote is
+     * still the board's own. */
+    bool board_ram = a->fast_board_ram;
     if (a->xl && board_ram)
         for (uint32_t ad = 0; ad < 0x10000u; ad++) xl_dram_poke(a, (uint16_t)ad, a->fram[ad]);
     if (a->xe && board_ram) xe_ext_store(a);
@@ -2878,8 +2882,9 @@ static void dram_poke_chips(atari800_t *a, uint16_t addr, uint8_t val) {
 /* RAM as the CPU sees it: the fast path's copy while it runs, otherwise the 4116 cells. */
 uint8_t atari800_dram_peek(const atari800_t *a, uint16_t addr) {
     /* 130XE with its memory behind the sockets: the board holds none of it; a read cycle on the
-     * sockets' pins fetches the byte */
-    if (a->xs_any && (a->fast_active || !a->xs_board_ram))
+     * sockets' pins fetches the byte. A pulled DRAM with nothing plugged in is not that: the RAM
+     * is still the board's chips, less the pulled one. */
+    if (a->xs_any && (a->fast_active || (!a->xs_board_ram && a->xs_mem_plug)))
         return xs_fast_access((atari800_t *)a, addr, false, 0, false, false);
     if (a->xl) return a->fast_active ? a->fram[addr] : xl_dram_peek(a, addr);
     if (a->fast_active && addr < 0xC000u) return a->fram[addr];
@@ -2887,7 +2892,7 @@ uint8_t atari800_dram_peek(const atari800_t *a, uint16_t addr) {
 }
 
 void atari800_dram_poke(atari800_t *a, uint16_t addr, uint8_t val) {
-    if (a->xs_any && (a->fast_active || !a->xs_board_ram)) { xs_fast_access(a, addr, true, val, false, false); return; }
+    if (a->xs_any && (a->fast_active || (!a->xs_board_ram && a->xs_mem_plug))) { xs_fast_access(a, addr, true, val, false, false); return; }
     if (a->xl) { if (a->fast_active) a->fram[addr] = val; else xl_dram_poke(a, addr, val); return; }
     if (a->fast_active && addr < 0xC000u) { a->fram[addr] = val; return; }
     dram_poke_chips(a, addr, val);
