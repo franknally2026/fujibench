@@ -54,6 +54,7 @@ typedef struct {
     uint64_t trig_at;                     /* sample index of the trigger */
     uint32_t post;                        /* samples kept after the trigger */
     uint16_t prev_lev, prev_unk;
+    double   cycle_ns;                    /* length of a machine cycle, for the VCD's times */
 } logic_t;
 
 /* Fast-path signal values for one cycle. */

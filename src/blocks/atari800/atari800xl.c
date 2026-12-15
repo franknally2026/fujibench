@@ -694,8 +694,10 @@ static void xl_run_pin(atari800_t *a, int cycles) {
             b.addr = (uint16_t)ic_read_bus(s, p_an, antic_addr_pins, 16);
             b.data = (uint8_t)ic_read_bus(s, p_an, antic_data_pins, 8);
             bool dma = a->antic.halt_active;
+            /* SYNC from the CPU's own pin state: the board leaves SALLY's pin 7 unconnected, so
+             * the pad has no net to read it back from */
             b.flags = (uint8_t)((dma ? LB_READ | LB_DMA : (pin_in(s, p_cpu, 36) ? LB_READ : 0) |
-                                                         (pin_in(s, p_cpu, 7) ? LB_SYNC : 0)) |
+                                                         ((a->cpu_pins & M6502_SYNC) ? LB_SYNC : 0)) |
                                 (!pin_in(s, p_cpu, 4) ? LB_IRQ : 0) | (!pin_in(s, p_cpu, 6) ? LB_NMI : 0) |
                                 (a->antic.scan_y >= 248 ? LB_VBL : 0) | (a->antic.wsync_halt ? LB_WSYNC : 0));
             logic_fast_t fs = { 0 };

@@ -141,25 +141,69 @@ static void report_contentions(void) {
 
 /* A800HW_LA="J204.7,J204.5,J204.3": probe those pins on the logic analyzer, trigger on the first
  * one falling, and print what the record decodes to at the end (SIO command frames on the
- * second channel, byte count on the third). */
+ * second channel, byte count on the third). A800HW_LA_LOG=FILE also writes every recorded machine
+ * cycle to FILE as text (la_headless_log), for comparing with a capture from a real machine. */
+static char la_names[LA_CH][24];
+
 static void la_headless_setup(const char *spec) {
     char buf[256];
     snprintf(buf, sizeof(buf), "%s", spec);
     for (char *t = strtok(buf, ","); t; t = strtok(NULL, ",")) {
         char *dot = strchr(t, '.');
         if (!dot) continue;
+        char name[24];
+        snprintf(name, sizeof(name), "%s", t);
         *dot = 0;
         int part = net_sim_find_part(&board->sim, t);
         int pin = part >= 0 ? part_pin(&board->sim.parts[part], atoi(dot + 1)) : -1;
-        if (pin < 0 || logic_add_pin(board, pin) < 0) fprintf(stderr, "LA: no pin %s.%s\n", t, dot + 1);
+        int ch = pin < 0 ? -1 : logic_add_pin(board, pin);
+        if (ch < 0) fprintf(stderr, "LA: no pin %s.%s\n", t, dot + 1);
+        else snprintf(la_names[ch], sizeof(la_names[ch]), "%s", name);
     }
     board->la.trig_kind = LT_FALL;
     board->la.trig_ch = 0;
     logic_start(&board->la, LA_ARMED, board->sim.cycle);
 }
 
+/* One line per recorded machine cycle: the cycle's number counted from the trigger (0 = the cycle
+ * the first channel fell), address, data, flags (R read / W write, D DMA, S opcode fetch, I /IRQ
+ * low, N /NMI low, V vertical blank, H held on WSYNC) and the channels' levels (0, 1, x floating). */
+static void la_headless_log(const char *path) {
+    const logic_t *la = &board->la;
+    FILE *f = fopen(path, "w");
+    if (!f) { fprintf(stderr, "LA: cannot write %s\n", path); return; }
+    fprintf(f, "# fujibench logic analyzer, one line per machine cycle\n");
+    fprintf(f, "# machine %s %s, cycle %.2f ns\n", board->xe ? "130XE" : board->xl ? "800XL" : "800",
+            board->pal ? "PAL" : "NTSC", 1e9 / atari800_cpu_hz(board));
+    fprintf(f, "# trigger %s\n", la->state >= LA_TRIGGERED ? "yes" : "no");
+    fprintf(f, "# columns: cycle addr data flags");
+    for (int c = 0; c < la->nch; c++) fprintf(f, " %s", la_names[c][0] ? la_names[c] : "CH");
+    fprintf(f, "\n");
+    int64_t t0 = la->state >= LA_TRIGGERED ? (int64_t)la->trig_at : 0;
+    for (uint64_t s = logic_first(la); s < la->wr; s++) {
+        uint32_t i = logic_ix(s);
+        la_bus_t b = la->bus[i];
+        char fl[9];
+        int k = 0;
+        fl[k++] = (b.flags & LB_READ) ? 'R' : 'W';
+        if (b.flags & LB_DMA) fl[k++] = 'D';
+        if (b.flags & LB_SYNC) fl[k++] = 'S';
+        if (b.flags & LB_IRQ) fl[k++] = 'I';
+        if (b.flags & LB_NMI) fl[k++] = 'N';
+        if (b.flags & LB_VBL) fl[k++] = 'V';
+        if (b.flags & LB_WSYNC) fl[k++] = 'H';
+        fl[k] = 0;
+        fprintf(f, "%lld %04X %02X %s ", (long long)((int64_t)s - t0), b.addr, b.data, fl);
+        for (int c = 0; c < la->nch; c++)
+            fputc(((la->unk[i] >> c) & 1) ? 'x' : ((la->lev[i] >> c) & 1) ? '1' : '0', f);
+        fputc('\n', f);
+    }
+    fclose(f);
+}
+
 static void la_headless_report(void) {
     logic_t *la = &board->la;
+    if (getenv("A800HW_LA_LOG")) la_headless_log(getenv("A800HW_LA_LOG"));
     static const char *st[] = { "off", "running", "armed", "triggered", "done" };
     printf("LA: %s, %llu samples, sources", st[la->state], (unsigned long long)la->wr);
     for (int c = 0; c < la->nch; c++) printf(" %d", la->src[c]);

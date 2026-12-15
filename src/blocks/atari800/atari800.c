@@ -3696,6 +3696,9 @@ int logic_source(const atari800_t *a, int pin) {
         if (r == root_of(s, a->p_cpu, cpu6502_data_pins[k]) || r == root_of(s, a->p_antic, antic_data_pins[k]))
             return LS_D0 + k;
     if (r == root_of(s, a->p_cpu, 34)) return LS_RW;
+    /* the XL's and XE's 6502C (SALLY) has R/W on pin 36 and HALT on pin 35 */
+    if (a->xl && r == root_of(s, a->p_cpu, 36)) return LS_RW;
+    if (a->xl && r == root_of(s, a->p_cpu, 35)) return LS_HALT;
     if (r == root_of(s, a->p_cpu, 7))  return LS_SYNC;
     if (r == root_of(s, a->p_cpu, 4))  return LS_IRQ;
     if (r == root_of(s, a->p_cpu, 6))  return LS_NMI;

@@ -109,6 +109,7 @@ void logic_sample(atari800_t *a, la_bus_t b, const logic_fast_t *fs, bool fast) 
         if (v < 0) unk |= (uint16_t)(1u << c);
         else if (v) lev |= (uint16_t)(1u << c);
     }
+    if (la->wr == 0) la->cycle_ns = 1e9 / atari800_cpu_hz(a);
     uint32_t i = logic_ix(la->wr);
     la->bus[i] = b;
     la->lev[i] = lev;
@@ -261,7 +262,8 @@ char *logic_vcd(const logic_t *la, const char *const *names, size_t *len) {
     if (!la->bus || la->wr == 0) return NULL;
     sbuf_t b = { malloc(65536), 0, 65536 };
     if (!b.p) return NULL;
-    /* one machine cycle is 558.73 ns (1.7897725 MHz) */
+    /* one machine cycle is 558.73 ns (NTSC, 1.7897725 MHz) or 563.87 ns (PAL, 1.773447 MHz) */
+    const double cyc = la->cycle_ns > 0 ? la->cycle_ns : 558.73;
     sb_printf(&b, "$comment fujibench logic analyzer: one sample per machine cycle $end\n");
     sb_printf(&b, "$timescale 1 ns $end\n$scope module atari800 $end\n");
     /* identifiers: A-H for the CPU lines, a-p for the channels, 0-? the address bits, q-x the data bits */
@@ -289,7 +291,7 @@ char *logic_vcd(const logic_t *la, const char *const *names, size_t *len) {
         bool all = s == first;
         if (!all && cb.addr == pb.addr && cb.data == pb.data && cb.flags == pb.flags && lev == plev && unk == punk)
             continue;
-        sb_printf(&b, "#%llu\n", (unsigned long long)((double)(s - first) * 558.73 + 0.5));
+        sb_printf(&b, "#%llu\n", (unsigned long long)((double)(s - first) * cyc + 0.5));
         vcd_bus_bits(&b, cb.addr, pb.addr, all, 16, '0');
         vcd_bus_bits(&b, cb.data, pb.data, all, 8, 'q');
         static const struct { uint8_t bit; char id; bool inv; } fl[] = {
