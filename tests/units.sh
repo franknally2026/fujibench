@@ -21,6 +21,10 @@ run port_in_run tests/blocks/port_in_run_test.c src/graph/graph.c
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c
+# The MCS-48 core (8048/8049/8050/8035/8039/8040) against Intel's manuals, and the 8040 block at its
+# pins on a mini XF551 board (the 74LS373 block latching the EPROM's address on ALE).
+run mcs48 tests/blocks/mcs48_test.c src/chips/mcs48.c
+run i8040 tests/blocks/i8040_test.c src/blocks/i8040/i8040.c src/chips/mcs48.c src/blocks/sn74373/sn74373.c src/graph/graph.c
 run antic-vscroll tests/blocks/antic_vscroll_test.c src/chips/antic.c
 run gtia-pipe tests/blocks/gtia_pipe_test.c src/chips/gtia.c -lm
 run gtia-pm tests/blocks/gtia_pm_test.c src/chips/gtia.c -lm
