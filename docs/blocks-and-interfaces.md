@@ -237,6 +237,8 @@ Floppy drives:
 | --- | --- | --- |
 | `floppy-34` | 34 | Shugart/PC 34 pin floppy interface: a 5.25" mechanism's J1 (`floppy525`), a controller board's drive header (XF551 JP4) |
 | `floppy-power-4` | 4 | a floppy mechanism's 4 pin power connector (+12 V, 0 V, 0 V, +5 V) |
+| `tm50-motor` | 4 | a Tandon TM50 spindle motor's lead P1 onto J1 (Atari 1050 board, TM50 servo board): motor +, motor return, tach -, tach + (proposed) |
+| `spindle-belt` | 2 | spindle drive to TM50 mechanism hub: hub RPM (run), diskette clamped (level) (proposed by the TM50 mechanism block) |
 
 Apple II:
 

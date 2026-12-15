@@ -27,6 +27,11 @@ run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c
+# Atari 1050 spindle servo: the LM2917 (U5) against its data sheet, the TM50 spindle drive (motor,
+# tach, belt, flywheel), and the closed loop on the 1050's servo parts (-O2: about 25 s of drive time)
+run lm2917 -O2 -D_DEFAULT_SOURCE tests/blocks/lm2917_test.c src/blocks/lm2917/lm2917.c src/analog.c src/graph/graph.c src/graph/state.c -lm
+run tm50-spindle -O2 tests/blocks/tm50_spindle_test.c src/blocks/tm50_spindle/tm50_spindle.c src/graph/graph.c src/graph/state.c -lm
+run spindle-servo -O2 -D_DEFAULT_SOURCE -Itests/blocks tests/blocks/spindle_servo_test.c tests/blocks/spindle_rig.c src/blocks/lm2917/lm2917.c src/blocks/tm50_spindle/tm50_spindle.c src/analog.c src/graph/graph.c src/graph/state.c -lm
 # The MCS-48 core (8048/8049/8050/8035/8039/8040) against Intel's manuals, and the 8040 block at its
 # pins on a mini XF551 board (the 74LS373 block latching the EPROM's address on ALE).
 run mcs48 tests/blocks/mcs48_test.c src/chips/mcs48.c
