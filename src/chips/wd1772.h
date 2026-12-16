@@ -2,7 +2,17 @@
  *
  * Source: the WD1770/1772 data sheet (research/references/atarist/chips/WD1772.pdf, the edition
  * with the command flow charts on pages 49-55). Where that edition and Atari's documents differ,
- * the difference is named where it is used below.
+ * the difference is named where it is used below. Single density and the WD1770 come from the
+ * Western Digital 1986 Storage Management Products Handbook (bitsavers), cited below as "HB p. N"
+ * with N the PDF page: the WD177X-00 data sheet on HB pp. 26-48 (printed 1-1 to 1-23) and the
+ * WD1772-02 data sheet on HB pp. 52-75.
+ *
+ * Parts: the WD1770 and WD1772 differ in their step rates (HB p. 26: "WD1770/WD1773 =
+ * standard 179X step rates, WD1772 = faster step rates"; the r1r0 table on HB p. 31; for the
+ * head settle time see wd1772.c, 30 ms on the WD1770, 15 ms on the WD1772). Both have
+ * /DDEN on pin 26 and do single (FM) and double (MFM) density: "This input pin selects either
+ * single (FM) or double (MFM) density. When DDEN = 0, double density is selected (internal
+ * pull-up)" (HB p. 28 for the WD177X-00, the same on HB p. 54 for the WD1772-02).
  *
  * The model runs one step per CLK cycle (8 MHz on the Atari ST). Everything it sees of the drive
  * comes in on the drive pins each cycle and everything it does to the drive goes out on them:
@@ -22,12 +32,19 @@
  * marks, the mark byte and the field, as the data sheet says ("all information starting with the
  * address mark").
  *
- * Write path: with WG high the controller clocks its own 2 us cells and puts a pulse on WD for
- * every cell holding a 1 (clock or data), the A1/C2 marks with their clock pulse left out.
+ * Read path (FM, /DDEN high): the same separator at 4 us cells (32 CLK; 125 kbit/s at 8 MHz,
+ * HB p. 26), each data bit a clock cell and a data cell. The marks are the bytes written with a
+ * clock other than FF (HB p. 38, write track table): FE (ID) and F8-FB (data, F8 deleted) with
+ * clock C7, FC (index) with clock D7. The detector looks for those 16 cells; a mark sets the
+ * byte boundary and is itself the address mark (no A1 prefix in FM), so the CRC, preset to FFFF,
+ * starts with the mark byte.
  *
- * Not done: FM (single density, /DDEN high: the separator still runs at the MFM cell rate, so an
- * FM disk reads as nothing), write precompensation (the P flag is accepted and ignored), the
- * WD1770's step rates. */
+ * Write path: with WG high the controller clocks its own cells (2 us MFM, 4 us FM) and puts a
+ * pulse on WD for every cell holding a 1 (clock or data): in MFM the A1/C2 marks with their clock
+ * pulse left out, in FM the marks with their C7/D7 clock and everything else with clock FF.
+ *
+ * Not done: write precompensation (the P flag is accepted and ignored; HB p. 30: 125 ns in MFM,
+ * none in FM). */
 #ifndef WD1772_H
 #define WD1772_H
 
@@ -54,11 +71,23 @@
 #define WD_BYTE_CLKS         (16 * WD_CELL_CLKS)
 #define WD_STEP_PULSE_CLKS   32      /* "a 4 us (MFM) ... pulse" */
 #define WD_DIRC_LEAD_CLKS    192     /* "DIRC is valid 24 us before the first stepping pulse" */
-#define WD_SETTLE_CLKS       (30 * WD_CLK_PER_MS)   /* 30 ms head settle (V in type I, E in II/III) */
+#define WD_SETTLE_1770_CLKS  (30 * WD_CLK_PER_MS)   /* head settle (V in type I, E in II/III): WD1770 */
+#define WD_SETTLE_1772_CLKS  (15 * WD_CLK_PER_MS)   /* WD1772: HB p. 31 "(1772 Add 15ms Delay", p. 57 */
 #define WD_SPINUP_INDEX      6       /* "wait 6 revolutions" */
 #define WD_VERIFY_INDEX      5       /* "within 5 revolutions" (verify, type II/III search) */
-#define WD_MOTOR_OFF_INDEX   10      /* "idle for 10 revolutions": see wd1772.c */
+#define WD_MOTOR_OFF_INDEX   9       /* "remains idle for 9 revolutions" (1986 handbook): see wd1772.c */
 #define WD_WRITE_PULSE_CLKS  4       /* width of a WD pulse: inferred, not in the data sheet on disk */
+
+/* Single density (/DDEN high), HB p. 48 and p. 31: STEP pulse 8 us, DIRC setup 48 us; HB p. 26:
+ * 125 kbit/s, a 4 us cell; HB p. 47: write data pulse width 1.38 us in FM (11 CLK). */
+#define WD_FM_CELL_CLKS        32
+#define WD_FM_BYTE_CLKS        (16 * WD_FM_CELL_CLKS)
+#define WD_FM_STEP_PULSE_CLKS  64
+#define WD_FM_DIRC_LEAD_CLKS   384
+#define WD_FM_WRITE_PULSE_CLKS 11
+
+/* The part: the r1r0 step rates (HB p. 31). Set before power-on; wd1772_power_on() keeps it. */
+enum { WD_PART_1772 = 0, WD_PART_1770 = 1 };
 
 /* What the drive pins say this cycle, already turned to "active" (true = the pin is low for the
  * active-low ones). */
@@ -77,6 +106,8 @@ typedef struct {
     bool    intrq_hold;      /* D8 (immediate interrupt) holds INTRQ until a D0 */
     uint8_t irq_cond;        /* force interrupt conditions I0-I3 still armed */
     bool    type1;           /* the status register shows type I bits */
+    int     part;            /* WD_PART_1772 or WD_PART_1770 */
+    bool    fm;              /* /DDEN high (single density) as last clocked */
 
     /* Drive outputs */
     bool    mo, step, dirc, wg, wd;
@@ -113,6 +144,7 @@ typedef struct {
     int      wr_crc_pending; /* write track: CRC bytes still to send after an F7 */
 } wd1772_t;
 
+/* Power-on state; keeps f->part. */
 void    wd1772_power_on(wd1772_t *f);
 /* /MR low: the data sheet's "resets the device and initializes the status register". */
 void    wd1772_master_reset(wd1772_t *f);
@@ -130,5 +162,8 @@ uint16_t wd1772_crc16(uint16_t crc, uint8_t byte);
  * missing = 0x0020 (A1: the clock between bits 4 and 5) or 0x0080 (C2: between bits 3 and 4),
  * else 0. Bit 15 goes out first. */
 uint16_t wd1772_mfm(uint8_t byte, bool prev, uint16_t missing);
+/* The 16 FM cells of a byte with the given clock bits (FF for data, C7 or D7 for the marks):
+ * clock bit 7, data bit 7, clock bit 6 ... data bit 0, bit 15 going out first. */
+uint16_t wd1772_fm(uint8_t byte, uint8_t clock);
 
 #endif

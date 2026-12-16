@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "chips/wd1772.h"
 #include "links/chip_pins.h"
@@ -83,6 +84,23 @@ static void wdb_settle(block_t *b) {
     chip_bit(p, WD1772_P_INTRQ, f->intrq);
 }
 
+/* "model": 1772 or 1770, the same 28 pins (HB p. 26-28: the WD1770 and WD1772 differ in the
+ * step rates). A different chip: it powers up afresh at the next settle. */
+static const char *wdb_set(block_t *b, const char *key, const char *value) {
+    wdb_t *w = self(b);
+    if (strcmp(key, "model")) return "no such parameter";
+    if (!strcmp(value, "1772")) w->fdc.part = WD_PART_1772;
+    else if (!strcmp(value, "1770")) w->fdc.part = WD_PART_1770;
+    else return "model is 1772 or 1770";
+    snprintf(b->name, sizeof b->name, "WD%s", value);
+    w->powered = false;
+    return NULL;
+}
+
+static void wdb_params(block_t *b, void (*put)(void *ctx, const char *key, const char *value), void *ctx) {
+    put(ctx, "model", self(b)->fdc.part == WD_PART_1770 ? "1770" : "1772");
+}
+
 block_t *wd1772_create(void) {
     wdb_t *w = calloc(1, sizeof *w);
     if (!w) return NULL;
@@ -105,4 +123,5 @@ static void wdb_destroy(block_t *b) {
 const block_class_t WD1772_BLOCK = {
     .type = "wd1772", .title = "WD1772 FDC",
     .create = wd1772_create, .destroy = wdb_destroy, .settle = wdb_settle,
+    .set = wdb_set, .params = wdb_params,
 };

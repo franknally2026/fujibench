@@ -4,7 +4,7 @@
  *   17 DIRC   18 CLK   19 /RD   20 MO   21 WG   22 WD   23 /TR00   24 /IP   25 /WPRT
  *   26 /DDEN   27 DRQ   28 INTRQ
  * (the data sheet's pin table; the Atari 520ST's U9 is wired the same way, A0/A1 to the DMA
- * chip's CA1/CA2 and /DDEN to ground).
+ * chip's CA1/CA2 and /DDEN to ground; the WD1770 has the same pins).
  *
  * The controller is the model in src/chips/wd1772.h, clocked on each rising edge of CLK.
  * Host side: while /CS is low and R/W high the selected register is on DAL0-7; the read's
@@ -16,6 +16,9 @@
  * carries the write pulses while WG is high, STEP/DIRC/MO drive the mechanism, /IP, /TR00 and
  * /WPRT are sampled every CLK. /MR, /TR00, /IP, /WPRT and /DDEN have internal pull-ups (kind T:
  * open reads high).
+ *
+ * Parameter "model": 1772 (the default) or 1770, the part with the 179X step rates; the pins
+ * are the same. /DDEN high selects single density (FM) on both.
  *
  * Done and not done: see src/chips/wd1772.h. */
 #ifndef BLOCKS_WD1772_H
