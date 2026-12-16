@@ -30,7 +30,7 @@ set(SIM_SRC
   roms/altirraos_800.c roms/altirraos_xl.c roms/altirra_basic.c roms/fuji_basic.c roms/drive810_fw.c roms/fujinet_autorun.c)
 set(APP_SRC
   src/main.c src/tv.c src/vidout.c src/graph/graph.c src/graph/state.c src/net_sim_state.c src/blocks/cart/cart.c firmware/cart/mapper.c src/bench_cart.c src/bench_fujinet.c src/bench_drive.c src/blocks/atari810/atari810.c src/blocks/monitor/monitor.c src/bench_monitor.c
-  src/blocks/joystick/joystick.c src/bench_joystick.c)
+  src/blocks/joystick/joystick.c src/bench_joystick.c src/blocks/atari_9vac/atari_9vac.c src/chips/reg78xx.c)
 
 add_executable(fujibench ${SIM_SRC} ${APP_SRC})
 target_include_directories(fujibench PRIVATE src src/chips roms firmware/cart)

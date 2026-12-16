@@ -226,7 +226,7 @@ Atari:
 | `atari-monitor-din5` | 5 | monitor jack: luminance, ground, audio, composite, chroma |
 | `tv-rf` | 2 | RF out on a coax: center and shield |
 | `dc-power-xl` | 4 | 800XL/130XE 5 V DC power DIN |
-| `ac-power-800` | 3 | 800/400 9 V AC power jack |
+| `atari-9vac` | 2 | the 9 V AC coax plug of Atari's C017945 adapter (`atari-9vac-adapter`) and the jacks it fits: 400/800, 810, 850, 1050 J13, XF551 (one plug for all of them; replaces the planned `ac-power-800`) |
 | `atari800-card` | per slot | the 800's CPU, ROM and RAM card slots |
 | `d810-internal` | per connector | the 810's side, rear and analog board connectors |
 | `vbxe-socket` | 40 | the GTIA socket VBXE 2.1 plugs into, and its flying leads |

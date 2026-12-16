@@ -525,6 +525,13 @@ const ic_type_t IC_REG_78M12 = {
     "78M12", "IN:M GND:M OUT:O",
     reg_eval, 0, 0, 0, TECH_NMOS
 };
+/* The 1050's Q8, a 7812 in TO-220 (1.5 A; Sams names an L7812CV): 1=IN (the doubler), 2=GND,
+ * 3=OUT (+12V). At net level the same as the 7805: the output is held while IN is up and GND is
+ * down. The analog behaviour (dropout, ripple, current limit) is chips/reg78xx.c. */
+const ic_type_t IC_REG_7812 = {
+    "7812", "IN:M GND:M OUT:O",
+    reg_eval, 0, 0, 0, TECH_NMOS
+};
 const ic_type_t IC_REG_NEG5 = {
     "-5V_REG", "IN:M GND:M OUT:O",
     reg_eval, 0, 0, 0, TECH_NMOS

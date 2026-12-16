@@ -34,7 +34,7 @@ extern const ic_type_t IC_74LS243, IC_74LS244;
 extern const ic_type_t IC_CD4050, IC_CD4051;
 extern const ic_type_t IC_4116;
 extern const ic_type_t IC_ROM_4K_HI, IC_ROM_4K_LO, IC_ROM_2K_HI;
-extern const ic_type_t IC_REG_7805, IC_REG_78M12, IC_REG_NEG5;
+extern const ic_type_t IC_REG_7805, IC_REG_78M12, IC_REG_7812, IC_REG_NEG5;
 extern const ic_type_t IC_CA1458, IC_RF_MOD, IC_VID_MIX;
 extern const ic_type_t IC_CD4011, IC_CD4013, IC_CD4069, IC_CD4077, IC_NPN, IC_PNP, IC_CA3086;
 extern const ic_type_t IC_74LS07, IC_XC6220, IC_NFET, IC_PFET;

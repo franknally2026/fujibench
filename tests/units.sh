@@ -24,6 +24,11 @@ run udn5713m tests/blocks/udn5713m_test.c src/blocks/udn5713m/udn5713m.c src/gra
 run tm50 -O2 tests/blocks/tm50_test.c src/blocks/tm50/tm50.c src/flux.c src/graph/graph.c src/graph/state.c -lm
 # the 5.25" floppy mechanism at its 34 pin and power connectors (-O2: it runs 5 s of drive time)
 run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c src/flux.c src/graph/graph.c src/graph/state.c -lm
+# the Atari 9 V AC adapter at its plug (family atari-9vac), and the 1050's supply section (bridge,
+# doubler, 7805, 7812 from the net list) fed by it through J13: the rails up, and down when it is
+# unplugged (-std=gnu11: analog.c uses M_PI; -O2: it runs about 70 s of circuit time)
+run atari_9vac tests/blocks/atari_9vac_test.c src/blocks/atari_9vac/atari_9vac.c src/graph/graph.c src/graph/state.c -lm
+run a1050_supply -std=gnu11 -O2 -Isrc/chips tests/blocks/a1050_supply_test.c src/blocks/atari_9vac/atari_9vac.c src/chips/reg78xx.c src/analog.c src/graph/graph.c src/graph/state.c -lm
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c
