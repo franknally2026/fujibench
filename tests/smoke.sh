@@ -103,6 +103,27 @@ else
     echo "FAIL  disk boots not run: set A800HW_DISK to a real disk image and A800HW_DISK_EXPECT to text it shows"
 fi
 
+# --- booting real disks from an Atari 1050 running its own firmware: single density (DOS 2.0S)
+# and enhanced density (DOS 2.5), and a program saved and run back off each. The ROM is the
+# owner's (A800HW_1050_ROM, 4096 bytes, never in the repository); the disks are real images with
+# text each shows: A800HW_1050_DISK_SD/_SD_EXPECT and A800HW_1050_DISK_ED/_ED_EXPECT.
+if [ -n "${A800HW_1050_ROM:-}" ] && [ -f "${A800HW_1050_ROM:-}" ] && [ -f "${A800HW_1050_DISK_SD:-}" ] && [ -n "${A800HW_1050_DISK_SD_EXPECT:-}" ] \
+        && [ -f "${A800HW_1050_DISK_ED:-}" ] && [ -n "${A800HW_1050_DISK_ED_EXPECT:-}" ]; then
+    for d in SD ED; do
+        img=A800HW_1050_DISK_$d; exp=A800HW_1050_DISK_${d}_EXPECT
+        start "1050 boots the $d disk, --800" "${!exp}" "" -- $BIN --800 --1050 --headless 1600 --nobasic --text "${!img}"
+        start "1050 boots the $d disk, --xl" "${!exp}" "" -- \
+            env A800HW_TYPE=$'DOS\n' A800HW_TYPE_AT=1600 $BIN --xl --1050 --headless 2600 --text "${!img}"
+        start "1050 saves a program on the $d disk and runs it back" "ABCD" "" -- \
+            env A800HW_TYPE=$'10 ?"AB";"CD"\nSAVE "D:T"\n~~~~~~~~~~~~~~~~~~~~~~~~~NEW\nRUN "D:T"\n' A800HW_TYPE_AT=1400 \
+            $BIN --xl --1050 --headless 5500 --text "${!img}"
+    done
+    finish
+else
+    fail=$((fail + 1))
+    echo "FAIL  1050 disk boots not run: set A800HW_1050_ROM to the drive's ROM image, A800HW_1050_DISK_SD/ED to real SD and ED disk images and A800HW_1050_DISK_SD_EXPECT/ED_EXPECT to text each shows"
+fi
+
 # Apple II Plus, from the machine catalog. The ROMs load from the owner's files, never from the
 # repository. The disk is a real DOS 3.3 System Master, never made up.
 A2_ROMS=/home/user/dev/research/references/apple2/roms

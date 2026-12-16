@@ -44,6 +44,8 @@
 #include "bench_cart.h"
 #include "bench_fujinet.h"
 #include "bench_drive.h"
+#include "bench_1050.h"
+#include "blocks/atari1050/atari1050.h"
 #include "blocks/atari810/atari810.h"
 #include "png_out.h"
 #include "tv.h"
@@ -84,6 +86,9 @@ static struct {
     int  nat;
     int fast;               /* -1 default, 0 off, 1 on */
     const char *rom810;
+    const char *rom1050;
+    bool use1050;
+    double warmup1050;      /* seconds the 1050 runs alone before the computer is switched on */
     const char *machine;        /* the Apple II Plus bench (apple2_bench.h) instead of an Atari */
     const char *a2_rom, *a2_chargen, *a2_p5, *a2_p6;
     int no_flux;
@@ -93,7 +98,7 @@ static struct {
     const char *save_disk;
     bool text, nets, regs;
     int  text_every;        /* print the screen text every N frames */
-} args = { .fast = -1, .drive = -1, .tv_std = -1 };
+} args = { .fast = -1, .drive = -1, .tv_std = -1, .warmup1050 = 3.0 };
 
 static atari800_t *board;
 
@@ -267,13 +272,23 @@ static int run_headless(void) {
             return 1;
         }
         if (!strcmp(kind, "disk")) {
-            /* the diskette goes in the 810, which is cabled to the computer unless --no-drive */
-            if (!bench_810_insert_file(args.file, msg, sizeof(msg))) {
+            /* the diskette goes in the 810 (or with --1050 the 1050), which is cabled to the
+             * computer unless --no-drive */
+            bool in = args.use1050 ? bench_1050_insert_file(args.file, msg, sizeof(msg))
+                                   : bench_810_insert_file(args.file, msg, sizeof(msg));
+            if (!in) {
                 fprintf(stderr, "%s: %s\n", args.file, msg);
                 atari800_destroy(board);
                 return 1;
             }
-            if (args.drive != 0) bench_810_set_attached(board, true);
+            if (args.drive != 0) {
+                if (args.use1050) bench_1050_set_attached(board, true);
+                else bench_810_set_attached(board, true);
+            }
+            if (args.use1050) {         /* the drive is switched on first, then the computer */
+                if (args.warmup1050 > 0) bench_1050_run_alone(args.warmup1050);
+                atari800_power_on(board);
+            }
         } else if (!strcmp(kind, "cartridge")) {
             if (!atari800_load_file(board, args.file, false, msg, sizeof(msg))) {
                 fprintf(stderr, "%s: %s\n", args.file, msg);
@@ -455,6 +470,11 @@ static int run_headless(void) {
             atari810_flux_report(bench_810(), line, sizeof line);
             printf("810 flux: %s\n", line);
         }
+        if (bench_1050_attached(board)) {
+            char line[300];
+            atari1050_report(bench_1050(), line, sizeof line);
+            printf("1050: %s\n", line);
+        }
     }
     if (args.nets) report_contentions();
     if (getenv("A800HW_POWER")) {          /* power state of every part whose ref starts with the value */
@@ -490,7 +510,8 @@ static int run_headless(void) {
         }
     }
     if (args.save_disk) {
-        bool ok = bench_810_save_file(args.save_disk, msg, sizeof(msg));
+        bool ok = args.use1050 ? bench_1050_save_file(args.save_disk, msg, sizeof(msg))
+                               : bench_810_save_file(args.save_disk, msg, sizeof(msg));
         fprintf(ok ? stdout : stderr, "%s\n", msg);
     }
     if (getenv("A800HW_DUMP_RAM") && board->fram) {
@@ -545,6 +566,11 @@ static void usage(const char *prog) {
            "  --at N:SPEC           inject fault or 'repair' at frame N\n"
            "  --fast / --no-fast    run chips directly while nothing is faulted (default on)\n"
            "  --810-rom FILE        run the 810 drive on this 2K firmware instead of the built-in one\n"
+           "  --1050                use an Atari 1050 as D1: instead of the 810 (a disk image goes in it)\n"
+           "  --1050-rom FILE       the 1050's 4K firmware ROM image (implies --1050; or A800HW_1050_ROM)\n"
+           "  --1050-warmup SEC     run the 1050 alone this long before switching the computer on, as\n"
+           "                        you would at a real desk (default 3; 0 = both at once: the OS can\n"
+           "                        give up while the drive is still in its power-on self-test)\n"
            "  --a2-rom FILE         Apple II Plus system ROM, 12K (or A800HW_A2_ROM)\n"
            "  --a2-chargen FILE     Apple II Plus character generator, 2K (or A800HW_A2_CHARGEN)\n"
            "  --disk2-p5 FILE       Disk II card boot PROM, 256 bytes (or A800HW_A2_P5)\n"
@@ -574,6 +600,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--fast"))    args.fast = 1;
         else if (!strcmp(a, "--no-fast")) args.fast = 0;
         else if (!strcmp(a, "--810-rom") && i + 1 < argc) { args.rom810 = argv[i + 1]; i++; }
+        else if (!strcmp(a, "--1050")) args.use1050 = true;
+        else if (!strcmp(a, "--1050-warmup") && i + 1 < argc) {
+            char *end;
+            double w = strtod(argv[++i], &end);
+            if (*end || w < 0 || w > 60) { fprintf(stderr, "--1050-warmup takes 0..60 seconds\n"); return 1; }
+            args.warmup1050 = w;
+            args.use1050 = true;
+        }
+        else if (!strcmp(a, "--1050-rom") && i + 1 < argc) { args.rom1050 = argv[++i]; args.use1050 = true; }
         else if (!strcmp(a, "--a2-rom") && i + 1 < argc) args.a2_rom = argv[++i];
         else if (!strcmp(a, "--a2-chargen") && i + 1 < argc) args.a2_chargen = argv[++i];
         else if (!strcmp(a, "--disk2-p5") && i + 1 < argc) args.a2_p5 = argv[++i];
@@ -644,8 +679,19 @@ int main(int argc, char **argv) {
             if (bench_810_rom_file(rom810, msg810, sizeof(msg810))) printf("%s\n", msg810);
             else fprintf(stderr, "%s\n", msg810);
         }
+        if (args.use1050) {             /* the 1050 runs only on a ROM image the user has */
+            const char *rom1050 = args.rom1050 ? args.rom1050 : getenv("A800HW_1050_ROM");
+            if (rom1050) {
+                if (bench_1050_rom_file(rom1050, msg810, sizeof(msg810))) printf("%s\n", msg810);
+                else fprintf(stderr, "%s\n", msg810);
+            } else {
+                fprintf(stderr, "1050: no ROM in U10 (give --1050-rom FILE or A800HW_1050_ROM)\n");
+            }
+            if (args.drive > 0) bench_1050_set_attached(board, true);
+        } else {
         if (args.no_flux) block_set(bench_810(), "flux", "off");
         if (args.drive > 0) bench_810_set_attached(board, true);
+        }
         if (args.fujinet_sd) bench_fujinet_set_sd(args.fujinet_sd);
         if (args.fujinet) bench_fujinet_set_attached(board, true);
     }

@@ -30,7 +30,12 @@ set(SIM_SRC
   roms/altirraos_800.c roms/altirraos_xl.c roms/altirra_basic.c roms/fuji_basic.c roms/drive810_fw.c roms/fujinet_autorun.c)
 set(APP_SRC
   src/main.c src/tv.c src/vidout.c src/graph/graph.c src/graph/state.c src/net_sim_state.c src/blocks/cart/cart.c firmware/cart/mapper.c src/bench_cart.c src/bench_fujinet.c src/bench_drive.c src/blocks/atari810/atari810.c src/blocks/monitor/monitor.c src/bench_monitor.c
-  src/blocks/joystick/joystick.c src/bench_joystick.c src/blocks/atari_9vac/atari_9vac.c src/chips/reg78xx.c)
+  src/blocks/joystick/joystick.c src/bench_joystick.c src/blocks/atari_9vac/atari_9vac.c src/chips/reg78xx.c
+  src/bench_1050.c src/blocks/atari1050/atari1050.c src/blocks/atari1050/drive1050.c src/chips/wd279x.c
+  src/blocks/atari1050/chain1050.c src/blocks/atari1050/rw1050.c src/blocks/tm50/tm50.c src/blocks/ua733/ua733.c
+  src/blocks/ne592/ne592.c src/chips/vidamp.c src/chips/ca3086_analog.c src/blocks/sn74221/sn74221.c
+  src/blocks/sn74123/sn74123.c src/blocks/ttl/ttl.c src/blocks/lm311/lm311.c src/blocks/sn7474/sn7474.c
+  src/blocks/ttl7400/ttl7400.c src/blocks/sn7402/sn7402.c)
 
 add_executable(fujibench ${SIM_SRC} ${APP_SRC})
 target_include_directories(fujibench PRIVATE src src/chips roms firmware/cart)

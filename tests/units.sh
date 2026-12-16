@@ -45,6 +45,11 @@ run spindle-servo -O2 -D_DEFAULT_SOURCE -Itests/blocks tests/blocks/spindle_serv
 # 74LS221 and 74LS123 against their data sheets, the section's operating point against Sams CD13,
 # reading and writing on a stand-in head and on the TM50-1 block, faults (-O2: about 8 s)
 run a1050-rw -O2 -D_DEFAULT_SOURCE tests/blocks/a1050_rw_test.c src/blocks/atari1050/rw1050.c src/blocks/ua733/ua733.c src/blocks/ne592/ne592.c src/chips/vidamp.c src/chips/ca3086_analog.c src/blocks/sn74221/sn74221.c src/blocks/sn74123/sn74123.c src/blocks/ttl/ttl.c src/blocks/lm311/lm311.c src/blocks/sn7474/sn7474.c src/blocks/ttl7400/ttl7400.c src/blocks/sn7402/sn7402.c src/blocks/tm50/tm50.c src/flux.c src/analog.c src/graph/graph.c src/graph/state.c -lm
+# the Atari 1050 block: its jacks, an SIO host bit-banging command frames, and with the owner's ROM
+# image (A800HW_1050_ROM; "not run" without it) the drive's own firmware homing, answering STATUS,
+# reading SD/ED disks laid down as a 1050 writes them, writing, write protect, DD refused (with
+# A800HW_1050_ANALOG also one read through the TM50-1 block and the analog read chain: minutes)
+run atari1050 -std=gnu11 -O2 -Isrc/chips tests/blocks/atari1050_test.c src/blocks/atari1050/atari1050.c src/blocks/atari1050/drive1050.c src/blocks/atari1050/chain1050.c src/blocks/atari1050/rw1050.c src/blocks/ua733/ua733.c src/blocks/ne592/ne592.c src/chips/vidamp.c src/chips/ca3086_analog.c src/blocks/sn74221/sn74221.c src/blocks/sn74123/sn74123.c src/blocks/ttl/ttl.c src/blocks/lm311/lm311.c src/blocks/sn7474/sn7474.c src/blocks/ttl7400/ttl7400.c src/blocks/sn7402/sn7402.c src/blocks/tm50/tm50.c src/analog.c src/chips/wd279x.c src/chips/wd1772.c src/chips/riot6532.c src/chips/chips_impl.c src/diskimage/atr.c src/diskimage/atr_flux.c src/flux.c src/blocks/atari_9vac/atari_9vac.c src/graph/graph.c src/graph/state.c -lm
 # The MCS-48 core (8048/8049/8050/8035/8039/8040) against Intel's manuals, and the 8040 block at its
 # pins on a mini XF551 board (the 74LS373 block latching the EPROM's address on ALE).
 run mcs48 tests/blocks/mcs48_test.c src/chips/mcs48.c
