@@ -27,6 +27,8 @@ run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c
+# Atari disk images (ATR/XFD) as the flux tracks the 810, 1050 and XF551 lay down, and back (-O2: it runs a WD1772 over them)
+run atr-flux -O2 tests/diskimage/atr_flux_test.c src/diskimage/atr.c src/diskimage/atr_flux.c src/flux.c src/chips/wd1772.c -lm
 # the WD279X floppy controller (Atari 1050's U13) as a model and a 40 pin block, against synthetic flux
 run wd279x tests/blocks/wd279x_test.c src/chips/wd279x.c src/chips/wd1772.c src/blocks/wd279x/wd279x.c src/graph/graph.c -lm
 # Atari 1050 spindle servo: the LM2917 (U5) against its data sheet, the TM50 spindle drive (motor,

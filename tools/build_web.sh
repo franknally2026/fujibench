@@ -42,6 +42,7 @@ src/d810_board_data.c src/bench.c src/sio_cable.c
 src/chips/antic.c src/chips/gtia.c src/chips/pokey.c src/chips/pia6520.c
 src/cartridge.c src/drive810.c src/drive810_board.c src/chips/fd1771.c src/chips/riot6532.c
 src/chips/chips_impl.c src/logic.c
+src/diskimage/atr.c src/diskimage/atr_flux.c src/chips/wd1772.c
 src/tv.c src/vidout.c src/graph/graph.c src/graph/state.c src/net_sim_state.c src/blocks/cart/cart.c firmware/cart/mapper.c
 src/blocks/atari810/atari810.c src/bench_cart.c src/blocks/monitor/monitor.c src/blocks/joystick/joystick.c src/bench_joystick.c
 src/blocks/apple2/apple2.c src/blocks/disk2_card/disk2_card.c src/blocks/disk2_drive/disk2_drive.c
