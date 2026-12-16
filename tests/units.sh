@@ -41,6 +41,10 @@ run wd279x tests/blocks/wd279x_test.c src/chips/wd279x.c src/chips/wd1772.c src/
 run lm2917 -O2 -D_DEFAULT_SOURCE tests/blocks/lm2917_test.c src/blocks/lm2917/lm2917.c src/analog.c src/graph/graph.c src/graph/state.c -lm
 run tm50-spindle -O2 tests/blocks/tm50_spindle_test.c src/blocks/tm50_spindle/tm50_spindle.c src/graph/graph.c src/graph/state.c -lm
 run spindle-servo -O2 -D_DEFAULT_SOURCE -Itests/blocks tests/blocks/spindle_servo_test.c tests/blocks/spindle_rig.c src/blocks/lm2917/lm2917.c src/blocks/tm50_spindle/tm50_spindle.c src/analog.c src/graph/graph.c src/graph/state.c -lm
+# Atari 1050 read chain and write/erase chain (FSM sheet 1, U15 on sheet 3): the uA733, NE592,
+# 74LS221 and 74LS123 against their data sheets, the section's operating point against Sams CD13,
+# reading and writing on a stand-in head and on the TM50-1 block, faults (-O2: about 8 s)
+run a1050-rw -O2 -D_DEFAULT_SOURCE tests/blocks/a1050_rw_test.c src/blocks/atari1050/rw1050.c src/blocks/ua733/ua733.c src/blocks/ne592/ne592.c src/chips/vidamp.c src/chips/ca3086_analog.c src/blocks/sn74221/sn74221.c src/blocks/sn74123/sn74123.c src/blocks/ttl/ttl.c src/blocks/lm311/lm311.c src/blocks/sn7474/sn7474.c src/blocks/ttl7400/ttl7400.c src/blocks/sn7402/sn7402.c src/blocks/tm50/tm50.c src/flux.c src/analog.c src/graph/graph.c src/graph/state.c -lm
 # The MCS-48 core (8048/8049/8050/8035/8039/8040) against Intel's manuals, and the 8040 block at its
 # pins on a mini XF551 board (the 74LS373 block latching the EPROM's address on ALE).
 run mcs48 tests/blocks/mcs48_test.c src/chips/mcs48.c

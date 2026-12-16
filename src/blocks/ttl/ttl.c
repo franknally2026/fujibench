@@ -11,6 +11,7 @@
 const char TTL_74LS08_PIN_LIST[] = "1A:T 1B:T 1Y:O 2A:T 2B:T 2Y:O GND:P 3Y:O 3A:T 3B:T 4Y:O 4A:T 4B:T VCC:P";
 const char TTL_74LS06_PIN_LIST[] = "1A:T 1Y:O 2A:T 2Y:O 3A:T 3Y:O GND:P 4Y:O 4A:T 5Y:O 5A:T 6Y:O 6A:T VCC:P";
 const char TTL_74LS14_PIN_LIST[] = "1A:T 1Y:O 2A:T 2Y:O 3A:T 3Y:O GND:P 4Y:O 4A:T 5Y:O 5A:T 6Y:O 6A:T VCC:P";
+const char TTL_74LS86_PIN_LIST[] = "1A:T 1B:T 1Y:O 2A:T 2B:T 2Y:O GND:P 3Y:O 3A:T 3B:T 4Y:O 4A:T 4B:T VCC:P";
 /* a switch pin is read as what the far side drives, so it is both input and output */
 const char TTL_CD4066_PIN_LIST[] = "1:X 2:X 3:X 4:X CB:M CC:M VSS:P 8:X 9:X 10:X 11:X CD:M CA:M VDD:P";
 
@@ -46,6 +47,9 @@ static void ttl_settle(block_t *b) {
     case TTL_74LS14:
         for (int i = 0; i < 6; i++) chip_bit(p, inverters[i][1], !chip_in(p, inverters[i][0]));
         break;
+    case TTL_74LS86:      /* same gate pins as the 74LS08 */
+        for (int i = 0; i < 4; i++) chip_bit(p, and_gates[i][2], chip_in(p, and_gates[i][0]) != chip_in(p, and_gates[i][1]));
+        break;
     case TTL_CD4066:
         /* a board presents a switch pin's in[] as what everything else on its net drives */
         for (int i = 0; i < 4; i++) {
@@ -59,7 +63,7 @@ static void ttl_settle(block_t *b) {
 }
 
 block_t *ttl_create(int kind) {
-    static const char *const names[] = { "74LS08", "74LS06", "74LS14", "CD4066" };
+    static const char *const names[] = { "74LS08", "74LS06", "74LS14", "CD4066", "74LS86" };
     ttl_t *t = calloc(1, sizeof *t);
     if (!t) return NULL;
     t->kind = kind;
