@@ -1,5 +1,5 @@
 {
- "source": "Atari 400/800 PAL Field Service Manual: Figure 2-6 (nets), Figure 2-5 (placement), parts list pages 9-20 to 9-22 (values)",
+ "source": "Atari 400/800 PAL Field Service Manual: Figure 2-6 (nets), Figure 2-5 (placement), parts list pages 9-20 to 9-22 (values). Second reading of the nets from the same drawing in the NTSC Field Service Manual (Updated), Figures 4-8a and 4-8b (PDF pages 64-65), a legible copy of Figure 2-6, with Jerzy Sobola's redraw (2002) as a third column",
  "power_nets": [
   "+5A",
   "+5B",
@@ -222,7 +222,7 @@
   "C105": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L2",
+    "1": "KB_J106_6",
     "2": "GND"
    },
    "at": {
@@ -235,7 +235,7 @@
   "C106": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L3",
+    "1": "KB_J106_1",
     "2": "GND"
    },
    "at": {
@@ -248,7 +248,7 @@
   "C107": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L4",
+    "1": "KB_J106_4",
     "2": "GND"
    },
    "at": {
@@ -261,7 +261,7 @@
   "C108": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L5",
+    "1": "KB_J106_7",
     "2": "GND"
    },
    "at": {
@@ -274,7 +274,7 @@
   "C109": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L6",
+    "1": "KB_J106_2",
     "2": "GND"
    },
    "at": {
@@ -287,7 +287,7 @@
   "C110": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L7",
+    "1": "KB_J106_8",
     "2": "GND"
    },
    "at": {
@@ -300,7 +300,7 @@
   "C111": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L8",
+    "1": "KB_J106_3",
     "2": "GND"
    },
    "at": {
@@ -313,7 +313,7 @@
   "C112": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L9",
+    "1": "KB_J106_5",
     "2": "GND"
    },
    "at": {
@@ -326,7 +326,7 @@
   "C113": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L1",
+    "1": "KB_J106_9",
     "2": "GND"
    },
    "at": {
@@ -339,7 +339,7 @@
   "C114": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L11",
+    "1": "KB_J106_16",
     "2": "GND"
    },
    "at": {
@@ -352,7 +352,7 @@
   "C115": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L12",
+    "1": "KB_J106_15",
     "2": "GND"
    },
    "at": {
@@ -365,7 +365,7 @@
   "C116": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L13",
+    "1": "KB_J106_12",
     "2": "GND"
    },
    "at": {
@@ -378,7 +378,7 @@
   "C117": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L14",
+    "1": "KB_J106_17",
     "2": "GND"
    },
    "at": {
@@ -391,7 +391,7 @@
   "C118": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L15",
+    "1": "KB_J106_10",
     "2": "GND"
    },
    "at": {
@@ -404,7 +404,7 @@
   "C119": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L16",
+    "1": "KB_J106_14",
     "2": "GND"
    },
    "at": {
@@ -417,7 +417,7 @@
   "C120": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L17",
+    "1": "KB_J106_11",
     "2": "GND"
    },
    "at": {
@@ -430,7 +430,7 @@
   "C121": {
    "value": ".001uF",
    "pins": {
-    "1": "N_J106_L18",
+    "1": "KB_J106_13",
     "2": "GND"
    },
    "at": {
@@ -1663,7 +1663,7 @@
     "S": null,
     "T": null,
     "U": "N_J104_N",
-    "V": "N_J102_V",
+    "V": "Y5",
     "W": "+5A",
     "X": "-5V",
     "Y": "+12V",
@@ -1810,23 +1810,23 @@
   "J106": {
    "value": "18-pin header",
    "pins": {
-    "1": null,
-    "2": null,
-    "3": null,
-    "4": null,
-    "5": null,
-    "6": null,
-    "7": null,
-    "8": null,
-    "9": null,
-    "10": null,
-    "11": null,
-    "12": null,
-    "13": null,
-    "14": null,
-    "15": null,
-    "16": null,
-    "17": null,
+    "1": "KB_J106_1",
+    "2": "KB_J106_2",
+    "3": "KB_J106_3",
+    "4": "KB_J106_4",
+    "5": "KB_J106_5",
+    "6": "KB_J106_6",
+    "7": "KB_J106_7",
+    "8": "KB_J106_8",
+    "9": "KB_J106_9",
+    "10": "KB_J106_10",
+    "11": "KB_J106_11",
+    "12": "KB_J106_12",
+    "13": "KB_J106_13",
+    "14": "KB_J106_14",
+    "15": "KB_J106_15",
+    "16": "KB_J106_16",
+    "17": "KB_J106_17",
     "18": null
    },
    "at": {
@@ -2392,7 +2392,7 @@
   "R103": {
    "value": "680",
    "pins": {
-    "1": "N_Z101_12",
+    "1": "EXSEL",
     "2": "GND"
    },
    "at": {
@@ -2483,7 +2483,7 @@
   "R110": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L1",
+    "1": "KB_J106_9",
     "2": "KR2_N"
    },
    "at": {
@@ -2496,7 +2496,7 @@
   "R111": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L2",
+    "1": "KB_J106_6",
     "2": "N_Z103_13"
    },
    "at": {
@@ -2509,7 +2509,7 @@
   "R112": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L3",
+    "1": "KB_J106_1",
     "2": "N_Z103_14"
    },
    "at": {
@@ -2522,7 +2522,7 @@
   "R113": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L4",
+    "1": "KB_J106_4",
     "2": "N_Z103_15"
    },
    "at": {
@@ -2535,7 +2535,7 @@
   "R114": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L5",
+    "1": "KB_J106_7",
     "2": "N_Z103_12"
    },
    "at": {
@@ -2548,7 +2548,7 @@
   "R115": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L6",
+    "1": "KB_J106_2",
     "2": "N_Z103_1"
    },
    "at": {
@@ -2561,7 +2561,7 @@
   "R116": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L7",
+    "1": "KB_J106_8",
     "2": "N_Z103_5"
    },
    "at": {
@@ -2574,7 +2574,7 @@
   "R117": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L8",
+    "1": "KB_J106_3",
     "2": "N_Z103_2"
    },
    "at": {
@@ -2587,7 +2587,7 @@
   "R118": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L9",
+    "1": "KB_J106_5",
     "2": "N_Z103_4"
    },
    "at": {
@@ -2600,7 +2600,7 @@
   "R119": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L11",
+    "1": "KB_J106_16",
     "2": "N_Z104_13"
    },
    "at": {
@@ -2613,7 +2613,7 @@
   "R120": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L12",
+    "1": "KB_J106_15",
     "2": "N_Z104_14"
    },
    "at": {
@@ -2626,7 +2626,7 @@
   "R121": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L13",
+    "1": "KB_J106_12",
     "2": "N_Z104_15"
    },
    "at": {
@@ -2639,7 +2639,7 @@
   "R122": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L14",
+    "1": "KB_J106_17",
     "2": "N_Z104_12"
    },
    "at": {
@@ -2652,7 +2652,7 @@
   "R123": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L15",
+    "1": "KB_J106_10",
     "2": "N_Z104_1"
    },
    "at": {
@@ -2665,7 +2665,7 @@
   "R124": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L16",
+    "1": "KB_J106_14",
     "2": "N_Z104_5"
    },
    "at": {
@@ -2678,7 +2678,7 @@
   "R125": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L17",
+    "1": "KB_J106_11",
     "2": "N_Z104_2"
    },
    "at": {
@@ -2691,7 +2691,7 @@
   "R126": {
    "value": "100",
    "pins": {
-    "1": "N_J106_L18",
+    "1": "KB_J106_13",
     "2": "N_Z104_4"
    },
    "at": {
@@ -3790,7 +3790,7 @@
     "9": "S7_N",
     "10": null,
     "11": null,
-    "12": "N_Z101_12",
+    "12": "EXSEL",
     "13": "A15",
     "14": "A14",
     "15": "A13",
@@ -3960,74 +3960,6 @@
   ],
   [
    "J106",
-   "1"
-  ],
-  [
-   "J106",
-   "2"
-  ],
-  [
-   "J106",
-   "3"
-  ],
-  [
-   "J106",
-   "4"
-  ],
-  [
-   "J106",
-   "5"
-  ],
-  [
-   "J106",
-   "6"
-  ],
-  [
-   "J106",
-   "7"
-  ],
-  [
-   "J106",
-   "8"
-  ],
-  [
-   "J106",
-   "9"
-  ],
-  [
-   "J106",
-   "10"
-  ],
-  [
-   "J106",
-   "11"
-  ],
-  [
-   "J106",
-   "12"
-  ],
-  [
-   "J106",
-   "13"
-  ],
-  [
-   "J106",
-   "14"
-  ],
-  [
-   "J106",
-   "15"
-  ],
-  [
-   "J106",
-   "16"
-  ],
-  [
-   "J106",
-   "17"
-  ],
-  [
-   "J106",
    "18"
   ],
   [
@@ -4048,7 +3980,7 @@
    "p1-left": "1K"
   },
   "R161": {
-   "p1-left": "1K as printed on the schematic (parts list: 10K)"
+   "p1-left": "PAL FSM Figure 2-6 prints what looks like 1K (most likely a lost 0 in the one-bit scan); NTSC FSM Figure 4-8a and the parts list: 10K"
   },
   "R101": {
    "p1-mid": "100"
@@ -4559,7 +4491,7 @@
    "p2": "variable (0.6-1.2uH per parts list)"
   },
   "L102": {
-   "p2": "2.0uH"
+   "p2": "2.0uH as printed: the NTSC (domestic) value. PAL and UK: .82uH (FSM page 1-13, table Domestic / PAL & UK; PAL parts list C015925), which this file uses"
   },
   "R162": {
    "p2": "1K"
@@ -4755,75 +4687,44 @@
   }
  },
  "unsure": [
-  "p1-left: J103 selects: the top line (pin U) runs straight to Z101 pin 3 (Y2) and the second line to Z101 pin 4 (Y3); the second pin's label is one blurred glyph taken as 'S' (the only free pin that fits the card's T-S loop). The labels printed inside J103 look like 'S3' above 'S2', which is the reverse of the wires; nets follow the wires.",
-  "p1-left: J103 T - J104 partner pin is one blurred glyph (8/B/S); taken as S by elimination (J104 M, N, P, R, T are the other five link pins).",
-  "p1-left: /RAM_S4 and /RAM_S5: the gate tips of Z102 point left at these lines; output pin numbers taken as 6 and 3 (74LS32 outputs), glyphs not legible. J107 pin letters P and N for these lines are from the motherboard scan only.",
-  "p1-left: J102 V: label inside reads Y8, Y5 or Y0; its line runs right through J103/J104 toward J107 at the height of J107's 'Y5' row; far end not traced. Net left as N_J102_V.",
-  "p1-left: J102 M (EXSEL) and P (Y6): lines run right past J103/J104; EXSEL is printed again right of J107, Y6 is at the height of J107's 'Y6' row. Far-end pins not read; whether 'Y6' is the same net as Z101 Y6 (/S6) is not confirmed.",
+  "p1-left: J103 selects: U = Z101 Y2, S = Z101 Y3 as the wires run (PAL FSM Figure 2-6 and NTSC FSM Figure 4-8a agree). The first J103 pin's letter is a glyph like a circled U on both Atari drawings, and both print the labels 'S3' above 'S2' there, reversed against the wires. Sobola puts Y2 on 18 and Y3 on U but also uses J103 18 for the link to J104 T, so his drawing contradicts itself there. The U glyph is the weakest point of the selects.",
   "p1-left: RAM slot pin 14 is PHI2 on the motherboard drawing but the 16K card schematic shows no pin 14; not cross-checked (the 8K card schematic, PDF page 63, was not read).",
-  "p1-left: J104 V, J103 V, J102 N, R, S, T: no line drawn; listed in NC although the drawing does not print 'NC' there.",
-  "p1-left: TEST POINTS strip: a column of test points, one per J101 line, repeating J101's pin labels; no separate references seen; not in the net list.",
-  "p1-left: Q104: arrow terminal on the LP node taken as emitter, other terminal to the +5A rail as collector, base to R161 and the diode anodes; NPN/PNP arrow direction not legible (parts list: Q104 2N3904).",
-  "p1-left: CR104-CR107 are labeled as a group; which designator is on which trigger line is not printed. Drawn left to right the diodes go to the lowest to highest trigger line (T3, T2, T1, T0 by J101's order); cathodes on the trigger lines.",
-  "p1-left: R161 prints as 1K on the schematic; the parts list says 10K (R160 1K agrees).",
-  "p1-left: +5 at Q104/R161 is printed '+5A'; entered as +5V (page 2 keeps +5A and +5B apart).",
   "p1-left: J101 X (RESET A) and 25 (RESET M) are both on net RESET because page 2 joins them; page 1 does not show these pins.",
-  "p1-mid: Z102 gate A: which of pins 4 and 5 takes S4 and which RD4 (digits beside the gate are blobs; entered 5=S4, 4=RD4). Same for gate B pins 1 and 2 (entered 2=S5, 1=RD5). Outputs 6 and 3 are by position.",
-  "p1-mid: Z105/Z106 pins 3 and 5: the digits are not distinguishable in the scan; assigned from the 74LS243 pairing with the legible opposite-side pins (11 and 9).",
-  "p1-mid: Both 74LS243 symbols print as 'Z106'; the upper one (D1, D2, D4, D5) was entered as Z105 and the lower (D0, D3, D6, D7) as Z106. Which is which is not confirmed.",
   "p1-mid: Z105/Z106 pins 2 and 12 are marked NC on the upper chip; on the lower chip they carry no wire but 'NC' is not printed.",
   "p1-mid: J107 pin 18 / Y3: the '18' is printed beside the R/W LATE 1 line where it leaves the right side of the J107 symbol, not beside the Y3 row. Entered as Y3 = pin 18 because Figure 2-10 has PIA CS on 18 and the R/W LATE 1 line crosses the symbol without a left-side pin. If instead that line is pin 18, then J108 pin 1 is on J107 pin 18.",
   "p1-mid: J107 pins 5, 14, 17, 16, 13, S and the data pins 1, A, 2, 3, B, C, D, 4: on the motherboard sheet these are blobs; they are entered from Figure 2-10, whose signal order matches the motherboard rows.",
   "p1-mid: J108/J109 pins D, C, 2, 3 (A5-A2) and 7 (D5): letters partly illegible, entered by position in the sequence.",
-  "p1-mid: Net of Z101 pin 12 (D) apart from R103: source not identified.",
   "p1-mid: J101 pin numbers for S3, A14, A15 were read with the card slots; S3's right-side pin reads '3' or 'S'.",
-  "p1-mid: CR101 direction: cathode entered on the R101/+5 side from the symbol shape; small and blurred.",
-  "p1-mid: J105 has no pin numbers printed; '1' = the R101 side, '2' = the Q101 collector side.",
-  "p1-mid: Far ends not traced: Y2 (J107 19), Y3 (J107 18), Y6 (J107 W), /CTIA_CS (13), /EXSEL (14), PHI1 (17); Z101 Y0-Y3 beyond RAM slot 1 (Y0 to J104 pin 18, Y1 to J104 pin U as read).",
+  "p1-mid: J105 pin numbers are not legible on either Atari drawing (the pins sit at the page split). '1' = the R101 / +5A side, '2' = the Q101 collector side, as Sobola draws them; not confirmed by an Atari drawing.",
+  "p1-mid: Far ends not traced: Y2 (J107 19), Y3 (J107 18), /CTIA_CS (13), PHI1 (17); Z101 Y0-Y3 beyond RAM slot 1 (Y0 to J104 pin 18, Y1 to J104 pin U as read). Settled since: EXSEL_N (J107 14 - J102 M, one vertical on NTSC FSM Figure 4-8a), Y6 (J107 W - J102 P, same label on Figure 4-8a; Sobola names both D6XX) and Y5 (J107 X - J102 V, the line continues to J107 X on Figure 4-8a; Sobola names it CCTL).",
   "p1-mid: RD4/RD5 and R108/R109: the upper 680 ohm resistor (on RD4) reads R108 and the lower (on RD5) R109.",
-  "p1-right: J106: pin numbers are not legible even at 8x. The net list holds no J106 pin; the 17 wired lines are in left-to-right drawn order with nets N_J106_L1..L18 (L10 is the stub printed '22', NC). The printed numbers are not in sequence, so drawn position cannot be taken as pin number.",
-  "p1-right: The pin printed 22 on J106 (NC): J106 is an 18-pin header in the parts list; the digits were read as 22 at 4x and 8x.",
-  "p1-right: R110-R126: R118 is printed at the right end of the Z103 group and R126 at the right end of the Z104 group; the rest (R110 on the /KR2 line, R111-R118 = Z103 X0-X7, R119-R126 = Z104 X0-X7) is by drawing order, not printed.",
-  "p1-right: C105-C113: 'C113' is printed at the top capacitor (leftmost line, /KR2); C105-C112 on the Z103 lines X0-X7 top to bottom is by drawing order, not printed (could equally run C112 down to C105).",
-  "p1-right: C114-C121: C121 printed at the bottom capacitor (Z104 X7 line); the rest by drawing order.",
-  "p1-right: R130-R137: R130 printed at the top line (POKEY P1, pin 15); the rest by drawing order (so R130=POT1, R131=POT0, R132=POT3, R133=POT2, R134=POT5, R135=POT4, R136=POT7, R137=POT6).",
-  "p1-right: C127-C134: C127 printed at the leftmost capacitor (on the P1 line); the rest by drawing order, same line order as R130-R137.",
-  "p1-right: C135-C142: C142 printed at the rightmost capacitor (bottom line, to J113 pin 9); the rest by drawing order.",
-  "p1-right: R138-R153: R153 printed at the bottom line (PB7); the rest by drawing order (R138=PA0 ... R145=PA7, R146=PB0 ... R153=PB7).",
-  "p1-right: The eight capacitors on the jack side of the PA resistors carry no label or range on the drawing; C143-C150 is by elimination (the parts list has C135-C160 as .001) and their order is by drawing order.",
-  "p1-right: C153-C160: C160 printed at the rightmost capacitor (PB7 line); the rest by drawing order.",
-  "p1-right: R175-R178 / C194-C197: R178 printed at the bottom line and C197 at the rightmost capacitor; the rest by drawing order. TRIG0-3 are named by which jack the line reaches (J110..J113); the left ends of the four lines (toward J101) were not traced.",
-  "p1-right: R158 pack pins: the drawing letters the sections (B at PB0 through I at PB7, A on page 2) but prints no pack pin numbers. The net list uses common = pin 1, A = 2, B..I = 3..10. The physical pin order is an assumption.",
+  "p1-right: C105-C112: 'C113' is printed at the /KR2 line (confirmed on NTSC FSM Figure 4-8a). C105-C112 on the Z103 lines X0-X7 top to bottom is drawing order, not printed; the second reading took the other direction. All are .001 to ground, so the circuit is the same either way.",
+  "p1-right: C114-C121: C121 printed at the bottom capacitor (Z104 X7 line); the rest by drawing order, not printed. All .001 to ground.",
+  "p1-right: C143-C150: NTSC FSM Figure 4-8a prints the label 'C143-C150' between the pot capacitors and the port A capacitors; which of the eight is on which port A line is drawing order, not printed. All .001 to ground.",
+  "p1-right: C153-C160: C160 printed at the rightmost capacitor (PB7 line, confirmed on NTSC FSM Figure 4-8a); C153-C159 by drawing order, not printed. All .001 to ground.",
+  "p1-right: R158 pack pins: both Atari drawings letter the sections (B at PB0 through I at PB7, A on CB1 on page 2) but print no pack pin numbers; Sobola draws separate resistors. The net list uses common = pin 1, A = 2, B..I = 3..10. The physical pin order is an assumption that needs the pack's data sheet or a real board.",
   "p1-right: Jack pin beside A POT reads 9 by elimination on some jacks (digit weak); 7,5,1,2,3,4,6,8 legible on J110/J111.",
   "p1-right: J111 has no bypass capacitor of its own; C123 is at J110, C151 at J112, C152 at J113.",
-  "p1-right: R127/R128: both 47K from +5V to /KR1 and /KR2; which label is which is not certain (R128 appears to be at the /KR1 junction).",
   "p1-right: C122 value not legible on the schematic (parts list: .1). R157 and R129 are not on this page.",
-  "p1-right: Z103 pin 3 (common X) to GND and Z104 pin 3 to /KR1 were read once, early, and not re-read.",
   "p1-right: AUDIO and the four serial POKEY pins enter the cross-hatched bus to page 2; order inside the bus is not shown. /PIA_CS and /POKEY_CS far ends are identified by the J107 labels Y3 and Y2; the J107 pin numbers belong to the middle transcription.",
-  "p1-right: PIA supply bypass (.1, at A102 pin 20): its label reads 'C120' or 'C126' on the scan. C120 lies inside the keyboard range C114-C121 (.001) and the parts list has C126 as .1, so it is entered as C126; the digit itself is not legible.",
   "p2: J114 is drawn with four pins only (1,4,3,2 left to right); no ground pin is shown on this page, so a fifth (ground) pin is not confirmed by the schematic.",
-  "p2: R184-R187 are labeled as a group; only R187 (rightmost, on S2 / J114 pin 2) is labeled singly. R184=RNMI, R185=S0, R186=S1 is the left-to-right drawing order, not printed.",
-  "p2: C165-C168 are labeled as a group; only C168 (on the J114 pin 2 line) is labeled singly. C165=J114-1, C166=J114-4, C167=J114-3 is drawing order, not printed.",
+  "p2: R184-R187 are labeled as a group; R187 (on S2 / J114 pin 2) is printed singly on both Atari drawings. R184=RNMI, R185=S0, R186=S1 is drawing order (Sobola, with his own designators, has R184 on S0 and R187 on RNMI). All 100 ohm.",
+  "p2: C165-C168: the PAL FSM Figure 2-6 draws four (4X .001, one per J114 line). The NTSC FSM Figure 4-8b draws only C165, on the RNMI line (J114 pin 1), and the PAL parts list has only C165. C166-C168 are kept as the PAL drawing shows them; C166=J114-4, C167=J114-3, C168=J114-2 is drawing order.",
   "p2: R168-R174 are labeled as a group; 'R174' is printed beside the rightmost resistors. R168=OCLK ... R174=CB2 is left-to-right drawing order, not printed for R168-R173.",
   "p2: C182-C188 are labeled as a group; only C188 (bottom, on the CB2/COMMAND line) is labeled singly. C182=CLOCK OUT ... C187=PROCEED is top-to-bottom drawing order.",
-  "p2: R129A-R129D: only sections A (on BCLK) and D (on OCLK) are lettered; the two between them (on SID and SOD) are taken as B and C in drawing order. R129E (CA1) and R129F (CB2) likewise in drawing order. Physical pin numbers of the R129/R158 networks are not printed.",
+  "p2: R129 sections are printed on both Atari drawings: A-D on BCLK, SID, SOD, OCLK; E, F on CA1, CB2. Physical pin numbers of the R129/R158 networks are not printed anywhere (common = pin 1, A = 2 ... assumed); R129 G-I are not on the drawing and left open.",
   "p2: R158A value is not printed on the schematic (4.7K from the parts list: R158 is a 9 x 4.7K network).",
   "p2: R194 and R195 are labeled as a pair (2X 4700): which is the series resistor from C179 to J115 pin 2 (taken as R194) and which runs from the A104D base node to J115 pin 13 (taken as R195) is not printed.",
   "p2: C177 and C178 are labeled as a pair: which one is on J115 pin 13 (taken as C177, upper) and which on pin 2 (taken as C178, lower) is not printed.",
-  "p2: A104D base pin number is printed illegibly (looks like '1', which is already its collector); taken as pin 2 from the CA3046-type pinout implied by the other printed pins (1,3,4,5 / 10,11 / 12,13,14).",
-  "p2: A104B base pin number is not printed; taken as pin 9 from the same CA3046-type pinout (collector 11, emitter 10 are printed).",
-  "p2: A104 pins 6, 7, 8 (the fifth transistor) do not appear on the schematic; left unconnected.",
+  "p2: A104B base pin number is not printed on either Atari drawing (collector 11, emitter 10 are); pin 9 is from Sobola's redraw and the CA3046-type pinout, not confirmed by an Atari drawing.",
   "p2: The 10 pF capacitor between R196 and A104A base carries no reference on the schematic; taken as C161 (the only 10 pF in the parts list).",
   "p2: The crystal carries no reference on the schematic (drawn '3.5MHZ'); X101 from the silkscreen and parts list (PAL list: 3.546894 MHz).",
   "p2: The capacitor from +12 to ground above L112 carries no reference or value; taken as C199 (10 uF axial in the parts list, drawn near X101 on the silkscreen), polarity assumed + to +12.",
   "p2: L107-L110 are labeled as a group: L107 is printed beside the +5A bead; L108 (-5, J115 pin 1), L109 (+5B, pin 17), L110 (+12, pin 21) are left-to-right drawing order, not printed.",
   "p2: C190-C193 are labeled as a group (values not printed; .01 from the parts list): C190 on pins 18/19, C191 on pin 1, C192 on pin 17, C193 on pin 21 is top-to-bottom drawing order.",
   "p2: C200 is marked 'REF.' on the schematic; whether it is fitted is not stated.",
-  "p2: L102 is printed 2.0 uH on the schematic; the PAL parts list gives .82 uH.",
-  "p2: CR102 and CR108 orientation read from small symbols: CR102 cathode to +5B, CR108 cathode to A103 pin 6. Fairly clear but worth a second look.",
   "p2: C169 is read as connected between the +5B rail and Q106 emitter (not Q106 base); the junction is at the rail left of R162.",
   "p2: LM3 goes through the 36K resistor (R180) and LM0 through 18K (R181), LM1 9.1K, LM2 4700, exactly as printed; the weighting looks out of order but that is what the drawing says.",
-  "p2: +5A and +5B are separate nets on this page (J115 pins 18/19 and pin 17).",
   "p2: The -5 net has no load on this page other than bead L108."
  ]
 }

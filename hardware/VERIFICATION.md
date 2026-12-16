@@ -28,8 +28,9 @@ other board is a board file only; its "schematic" is the net list in the board f
 ## Atari 800
 
 Manufacturer's drawings: 400/800 PAL Field Service Manual (`docs/manuals/atari800/field-service-manual-pal.pdf`,
-235 pages). The NTSC manual (`field-service-manual.pdf`, 129 pages) carries the motherboard as
-Figures 4-8a and 4-8b at a coarser scan; its page numbers were not confirmed.
+235 pages). The NTSC manual (`field-service-manual.pdf`, 129 pages) carries the same motherboard
+drawing as Figures 4-8a and 4-8b (PDF pages 64 and 65, printed 4-28 and 4-29), a coarser but clean
+scan on which the pin numbers that are blobs on the PAL scan are legible.
 
 The 800 on the bench does not run from `hardware/atari800/`. It runs from the tables written by
 `tools/gen_atari800_board.py` (seven boards as zones of one table, with invented placement and
@@ -38,8 +39,8 @@ defects".
 
 | Sheet | Our file | Drawn from | Checks passed so far | State |
 | --- | --- | --- | --- | --- |
-| Motherboard, Figure 2-6 page 1 (PDF page 54) | `atari800/atari800.kicad_sch`, `atari800/atari800.kicad_pcb`, from `atari800/circuit.json` | PAL manual Figures 2-5 and 2-6 and the parts list, read once, in four regions | Generated schematic exported and compared with `circuit.json` by `tools/make_atari800_kicad.py check`: 0 nets different. All 1061 pad nets of the board file equal `circuit.json`. J101 compared with the CPU board schematic: 56 of 56 pins agree. RAM slots compared with the 16K RAM board schematic: 35 pins agree, 0 disagree. J107 compared with the personality board schematic. 257 parts, 259 nets. | `drawn, unchecked` (no second reading of the sheet; J106 has no pins connected) |
-| Motherboard, Figure 2-6 page 2 (PDF page 55) | same files | same | Same generator checks. No cross-check against another sheet. | `drawn, unchecked` |
+| Motherboard, Figure 2-6 page 1 (PDF page 54) | `atari800/atari800.kicad_sch`, `atari800/atari800.kicad_pcb`, from `atari800/circuit.json` | PAL manual Figures 2-5 and 2-6 and the parts list, read in four regions; read a second time from the NTSC manual's Figure 4-8a | Second reading, written as a net list of its own, compared with `circuit.json` by script (connectivity, net names ignored): 1037 pins, all agree after the changes it led to (J106 connected, J102 V joined to Y5) except the order of C105-C112 inside their range (all .001 to ground). Each disputed pin was also looked up on Jerzy Sobola's redraw of the 800 motherboard (2002). Generated schematic exported and compared with `circuit.json` by `tools/make_atari800_kicad.py check`: 0 nets different. All 1061 pad nets of the board file equal `circuit.json`. J101 compared with the CPU board schematic: 56 of 56 pins agree. RAM slots compared with the 16K RAM board schematic: 35 pins agree, 0 disagree. J107 compared with the personality board schematic. 257 parts, 258 nets. | `checked against the manufacturer's sheet` (second reading from the NTSC copy, with Sobola's redraw on the disputed pins; the items still open are listed in `atari800/NOTES.md` under "Known unknowns") |
+| Motherboard, Figure 2-6 page 2 (PDF page 55) | same files | same; second reading from the NTSC manual's Figure 4-8b | Same script comparison and generator checks: all pins agree. PAL and NTSC drawings compared: they differ only in C166-C168 (PAL drawing only). | `checked against the manufacturer's sheet` (as page 1) |
 | Power supply board, Figure 2-8 | none | - | - | `not drawn` |
 | Personality (ROM) board, Figure 2-10 (PDF page 59) | none | - | Used only as a cross-check of J107. | `not drawn` |
 | CPU board, Figure 2-12 (PDF page 61) | none | - | Used only as a cross-check of J101. | `not drawn` |
@@ -211,19 +212,18 @@ our 800XL board file: it was drawn by someone else from different source documen
 
 Atari 800 motherboard files (`hardware/atari800/`, from its `NOTES.md`):
 
-- J106, the keyboard header, has none of its 18 pins connected; the pin numbers are not legible in
-  any of the three manuals.
 - C200, L111 and L112 were not found on the component location drawing; they are parked off the
   board and not routed.
 - The board outline is an estimate and there are no mounting holes.
 - The cartridge socket footprint is a later style; its body and locating holes overlap Z101, Z102,
   Z105 and Z106.
-- Design rule check: 427 violations and 6 unconnected pads, none of them clearance, short, track
+- Design rule check: 425 violations and 6 unconnected pads, none of them clearance, short, track
   width or hole findings.
-- Each region of the schematic was read once. Items read with low confidence are listed in
-  `NOTES.md` under "Known unknowns": designators assigned inside ranges, resistor pack pins, two
-  base pins of A104, nets joined by label only, Z105/Z106 identity, diode directions, J105 pin order.
-- The drawings are the PAL manual's; they have not been compared with the NTSC manual's.
+- Open after the second reading (`NOTES.md`, "Known unknowns"): resistor pack pin numbers, A104
+  pin 9 (Sobola's redraw only), J105 pin order (Sobola's redraw only), the letter of J103's first
+  select pin, and the order of designators inside several ranges of equal parts.
+- The PAL drawing has C166-C168, which the NTSC drawing and the PAL parts list do not; X101 and
+  L102 differ between PAL and NTSC (parts list and FSM page 1-13).
 - Not built and not simulated.
 
 Atari 800 on the bench (`tools/gen_atari800_board.py`):

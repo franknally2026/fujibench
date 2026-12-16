@@ -12,13 +12,14 @@ board outline and the design rules are not Atari's.
 
 ## Sources
 
-All in `research/references/atari800/manuals/` (outside this repository).
+The manuals are in `research/references/atari800/manuals/` (outside this repository); the NTSC one is also in `docs/manuals/atari800/`. Sobola's redraw is kept outside this repository.
 
 | Short name | File | Notes |
 | --- | --- | --- |
 | PAL FSM | `Atari_400-800_PAL_Field_Service_Manual.pdf` | 235 PDF pages, 300 dpi one-bit scans, text layer. The best scan of the drawings; everything below was read from it. |
 | SM | `Atari_400-800_Service_Manual.pdf` | 207 PDF pages, 200 dpi scans, no text layer. Same figures (motherboard on PDF pages 44-46), coarser. |
-| Updated FSM | `Atari_400-800_Field_Service_Manual_Updated.pdf` | Its 800 motherboard schematic (Figures 4-8a, 4-8b) is a 189 dpi image, too coarse for pin numbers. |
+| Updated FSM | `Atari_400-800_Field_Service_Manual_Updated.pdf` (`docs/manuals/atari800/field-service-manual.pdf`) | NTSC. Its 800 motherboard schematic, Figures 4-8a and 4-8b (PDF pages 64 and 65, printed 4-28 and 4-29), is the same drawing as Figure 2-6 (same layout, same values), scanned clean. Coarser than the PAL FSM but legible where the PAL scan's one-bit pin numbers are blobs, including every J106 pin number. Source of the second reading. |
+| Sobola | Jerzy Sobola's redraw of the 800 motherboard (`800_1.gif`, `800_2.gif`, 2002) | An NTSC redraw with its own designator choices in several places. Used as a third column on every pin where the two readings disagreed and on each item under "Known unknowns". |
 
 PDF pages of the PAL FSM (printed page in brackets):
 
@@ -62,8 +63,16 @@ read. The cards and the power supply board would be separate projects; a merged 
 correspond to anything Atari made.
 
 Variant: the drawings and the parts list are those of the PAL manual (X101 3.546894 MHz; the SM's
-list gives 3.579575 MHz as printed). Whether Figures 2-5 and 2-6 differ between the two manuals has
-not been compared. This is the motherboard as the PAL FSM documents it.
+list gives 3.579575 MHz as printed). This is the motherboard as the PAL FSM documents it.
+
+PAL against NTSC: Figure 2-6 (PAL FSM) and Figures 4-8a/4-8b (Updated FSM, NTSC) were compared
+region by region at the level of parts, pin numbers, labels and printed values. They differ in one
+place: the PAL drawing has four console switch capacitors C165-C168 (one per J114 line), the NTSC
+drawing only C165 on the RNMI line; the PAL parts list has only C165. Both drawings print the NTSC
+values of X101 ("3.5MHZ") and L102 (2.0 uH). The PAL values come from the parts list and the FSM's
+table of PAL changes (page 1-13): X101 3.546894 MHz (NTSC 3.579545 MHz), L102 .82 uH (NTSC 2.0 uH).
+A bench machine needs X101 and L102 per standard. Figure 2-5 was not compared with an NTSC
+silkscreen.
 
 ## How the net list was made
 
@@ -83,8 +92,18 @@ not been compared. This is the motherboard as the PAL FSM documents it.
 - The schematic generated from `circuit.json` was exported with `kicad-cli sch export netlist` and
   compared with `circuit.json` by `make_atari800_kicad.py check`.
 
-Each region was read once. No region has had an independent second reading, apart from the
-card-side cross-checks above.
+Second reading (2026-12): Figure 2-6 was read again region by region, mainly from the legible
+NTSC copy (Figures 4-8a, 4-8b) with the PAL scan where the NTSC copy splits across its two halves,
+written down as a net list of its own before it was compared. A script compared the two readings
+by connectivity (net names ignored, two-pin passives without pin order): 1037 pins, and every
+disagreement was looked up on both Atari drawings and on Sobola's redraw. The readings agreed pin
+for pin, including every item the first reading had marked as low confidence, except in three
+places: J106 (the first reading had left it open), J102 pin V (the first reading had it as a net of
+its own) and the order of the capacitors inside the range C105-C112. The first two were changed
+here; the third is a range order with no evidence either way and the first reading's order is kept.
+The second reading was not blind to the first: the first reading's list of unknowns was read
+before it, so the hard places were looked at on purpose. The working files of the second reading
+(its net list, the comparison script and its output) are kept outside this repository.
 
 ## Parts
 
@@ -92,56 +111,88 @@ card-side cross-checks above.
 (group "C165-C168", .001) and on the drawing but missing from the parts list. There is no C102 and
 no CR103. The resistor packs R129 and R158 are one part each.
 
-Parts list values differ from the schematic in two places: R161 (list 10K, schematic 1K) and L102
-(list .82 uH, schematic 2.0 uH). The list's value is used. C200 is marked "REF." on the schematic.
+Parts list values differ from the PAL schematic in two places, and neither is a conflict:
+R161 (list 10K, PAL scan "1K") is printed 10K on the NTSC copy and on Sobola's redraw, so the PAL
+scan has lost a "0"; L102 (list .82 uH, schematic 2.0 uH) is the PAL change listed on FSM page 1-13
+("L102 2.0 uH domestic, .82 uH PAL & UK"), and the drawing prints the domestic value. The list's
+value is used for both. C200 is marked "REF." on the schematic.
 The socket lines of the list give 14 pins for A103 and 16 for Z102; the parts are a 16-pin CD4050
 and a 14-pin 74LS32.
 
 ## Known unknowns in the net list
 
-1. **J106, the keyboard header: no pin is connected.** The schematic prints a number at each of its
-   18 lines, not in sequence, and the numbers are not legible in any of the three manuals (tried at
-   8x). The 17 keyboard lines are in the net list from the series resistors R110-R126 inward
-   (`N_J106_L1` ... `N_J106_L18`, in drawn order: L1 to KR2, L2-L9 to Z103 X0-X7, L11-L18 to Z104
-   X0-X7, L10 is the stub printed "22", not connected); which header pin each one reaches is not
-   known. This needs a legible copy of the drawing, the keyboard's own documentation, or a real
-   board.
-2. **Groups drawn as a range.** The schematic labels many repeated networks only as a range with
-   one end marked ("R138-R153 (16X) 220", "C135-C142 .001 (8X)" and so on). Inside these ranges the
-   designators are assigned in drawing order from the marked end: R110-R126, C105-C121, R130-R137,
-   C127-C134, C135-C142, R138-R153, C153-C160, R175-R178, C194-C197, R168-R174, C182-C188,
-   R184-R187, C165-C168, C190-C193, L107-L110, R194/R195, C177/C178, CR104-CR107, R127/R128. All
-   parts of a range have one value, so the circuit is the same either way, but the position of a
-   given designator on the board then need not match the line it is wired to. The eight capacitors
-   on the port A lines carry no label at all; they are C143-C150 by elimination.
-3. **Resistor packs.** The schematic letters the sections (R158 A on CB1, B-I on PB0-PB7; R129 A-F on
-   the serial clock and data lines, CA1 and CB2) but gives no pin numbers. The pack pins are assumed:
-   common on pin 1, section A on pin 2 and so on. Sections G, H, I of R129 are not on the schematic
-   and are left open.
-4. **A104 (transistor array C010174).** The base pins of two of its transistors are not legibly
-   printed; pins 2 and 9 are taken from the CA3046-type pinout that the other printed pins fit. Pins
-   6, 7, 8 (the fifth transistor) do not appear on the schematic and are left open.
-5. **By label only.** J102 pin M and J107 pin 14 both carry the label EXSEL, and J102 pin P and J107
-   pin W the label Y6; they are joined because of the label, the wire between them was not followed
-   end to end. J102 pin V (label reads Y8, Y5 or Y0) runs toward J107 at the height of the Y5 row;
-   its far end was not found and it is a net of its own (`N_J102_V`).
-   The four trigger lines are joined between the two halves of page 1 by their order: four parallel
-   lines with no crossing run from J101 (T0-T3 on pins 9, K, 10, L) to R175-R178 (checked on the
-   scan). The serial, PIA control and audio lines pass from page 1 to page 2 through a hatched bus
-   and are joined by the names printed at both ends.
-6. Z101 pin 12 (input D of the 74LS42) is on a line with R103 (680 ohm to ground) that runs left
-   across the J101 symbol without a label; no other pin was found on it.
-7. Read with low confidence: which input of each OR gate of Z102 takes which signal (pins 1/2 and
-   4/5; equivalent logically); pins 3 and 5 of the 74LS243s; which 74LS243 is Z105 and which Z106
-   (both print as "Z106"; the upper one, carrying D1, D2, D4, D5, is taken as Z105); the direction
-   of CR101, CR102 and CR108; Q104's emitter and collector; J105's pin order; the labels S2/S3 inside
-   J103 look reversed against the wires, and the nets follow the wires; six RAM slot pins with no
-   line drawn are left open although the drawing does not print "NC" there; the bypass capacitor at
-   the PIA reads C120 or C126 and is entered as C126 (the parts list has C126 as .1).
-8. +5 is printed "+5A" throughout page 1 and is one net here with page 2's +5A (J115 pins 18 and 19
-   through beads); +5B (J115 pin 17) is separate.
-9. The TEST POINTS strip beside J101 repeats J101's signals; no designators are printed for it and
-   it is not in the net list or on the board.
+Each item below was taken up by the second reading. "PAL" is the PAL FSM Figure 2-6, "NTSC" the
+Updated FSM Figures 4-8a/4-8b, "Sobola" his redraw. Settled items say what settled them; the rest
+say why they stay open.
+
+1. **J106, the keyboard header: settled.** The NTSC copy prints all 18 pin numbers legibly; Sobola
+   prints the same order; the keyboard connection chart (FSM page 7-38) gives the same multiplexer
+   pin for every header pin. Pin 9 -> R110 -> /KR2 (POKEY 16), with C113. Pins 6, 1, 4, 7, 2, 8,
+   3, 5 -> R111-R118 -> Z103 pins 13, 14, 15, 12, 1, 5, 2, 4 (X0-X7), with C105-C112. Pins 16, 15,
+   12, 17, 10, 14, 11, 13 -> R119-R126 -> Z104 pins 13, 14, 15, 12, 1, 5, 2, 4 (X0-X7), with
+   C114-C121. Pin 18 is not connected. The stub printed "22 NC" between the two groups is a drawing
+   artefact (the parts list has an 18-pin header; Sobola draws a 22-pin header with 18-22 open).
+   The keyboard nets are named after the header pin (`KB_J106_1` ... `KB_J106_17`).
+2. **Groups drawn as a range: marked ends settled, some orders inside a range open.** The NTSC copy
+   prints the marked end of most ranges, and where it does it agrees with the first reading: R110
+   on /KR2, R118 and R126 at the ends of the Z103 and Z104 groups, C113 on /KR2, R130, C127 and C135
+   on the P1 line, C142 on P6, R153, C160 and R158I on PB7, R158B on PB0, R175/C194 on T0 and
+   R178/C197 on T3, CR107 on T0 and CR104 on T3, R187 on J114 pin 2, L107 on +5A. It also prints
+   the label "C143-C150" at the port A capacitors, which the PAL scan does not show.
+   Still open, because no source prints them (all parts of a range have one value, so the circuit
+   is the same either way; only the position of a designator on the board may not match its line):
+   the order inside C105-C112 (the second reading took the opposite direction; the first reading's
+   order is kept), C114-C121, C143-C150, C153-C159, R168-R174 / C182-C188, R184-R186, C165-C168 and
+   C190-C193.
+3. **Resistor packs: sections settled, pack pins open.** Both Atari drawings letter the sections:
+   R129 A-D on BCLK, SID, SOD, OCLK, E and F on CA1 and CB2; R158 A on CB1, B-I on PB0-PB7. No source
+   prints pack pin numbers (Sobola draws separate resistors). The pack pins are still assumed:
+   common on pin 1, section A on pin 2 and so on; this needs the pack's data sheet or a real board.
+   Sections G, H, I of R129 are not on any drawing and are left open.
+4. **A104 (transistor array C010174): pin 2 settled, pin 9 on Sobola's word.** A104D's base:
+   the NTSC copy prints a digit that reads "1" or "2" (pin 1 is the collector), Sobola prints 2,
+   and the CA3046-type pinout the printed pins 1 and 3 fit gives 2. A104B's base: printed on
+   neither Atari drawing; Sobola prints 9, and the printed 10 (E) and 11 (C) fit it. Taken as 9,
+   not confirmed by an Atari drawing. Pins 6, 7, 8 are unused on both Atari drawings and on Sobola.
+5. **Joined by label: settled.** J102 M and J107 14: the NTSC copy labels both EXSEL with a bar and
+   draws one vertical from J107 14 down to J102 M (test point I carries the same name); Sobola
+   agrees. J102 P and J107 W: "Y6" on the NTSC copy, D6XX on Sobola (the personality board's D6xx
+   decode, not Z101 Y6). **J102 V: changed.** The NTSC copy prints "Y5" at J102 V and its line
+   continues up to J107 X; Sobola names J102 V "CCTL". J102 V is now on net `Y5` with J107 X and pin
+   15 of both cartridge slots (the personality board's D5xx / cartridge control decode, not Z101 Y5);
+   the net `N_J102_V` is gone. Trigger lines: the NTSC copy draws J101 pins 9 (T0), K (T1), 10 (T2),
+   L (T3) left to right and the four lines run to R175-R178 in that order, as read before.
+6. **Z101 pin 12: settled.** The NTSC copy shows input D on R103 (680 ohm to ground) and a line to
+   test point E, labelled EXSEL; no other pin is on it. It is the test input that disables the
+   decoder (D high puts Y0-Y7 high). The net is now named `EXSEL`; it is not the same net as
+   /EXSEL (`EXSEL_N`: J102 M, J107 14, test point I). Sobola draws Z101 D grounded without R103,
+   a simplification in his redraw.
+7. **Read with low confidence before: settled, three items left.** Confirmed on the NTSC copy, all
+   as the first reading had them: Z102's input order (pin 5 = S4, 4 = RD4; pin 2 = S5, 1 = RD5;
+   outputs 6 -> J107 P, 3 -> J107 N) and its late R/W gates; Z105/Z106 pins 3 and 5; which 74LS243 is
+   Z105 (the NTSC copy labels the D1/D2/D4/D5 chip Z105; Sobola agrees); CR101 (also Sobola), CR102,
+   CR108 and CR104-CR107 directions; Q104 (NPN, emitter on LP with R160, collector on +5A); R127 on
+   /KR2 and R128 on /KR1; J108 A on phase 2 and S on RASTIME; the RAM slot link chain; the six RAM
+   slot pins with no line (no line on the NTSC copy either); the PIA bypass capacitor (the silkscreen
+   prints C126 beside A102; "C120" on both schematics is a drawing error). Left open:
+   - J105's pin order: the digits are at the page edge on both Atari drawings; pin 1 on the R101
+     side follows Sobola only.
+   - J103's selects: the nets follow the wires (U = Z101 Y2, S = Z101 Y3) on both Atari drawings,
+     which both print "S3" above "S2" there, reversed against the wires. The letter U is a glyph like
+     a circled U. Sobola has Y2 on pin 18 and Y3 on U, but he also uses pin 18 for the link to
+     J104 T, so his drawing contradicts itself there.
+   - C166-C168 are on the PAL drawing only (see "Variant").
+8. **+5A: settled.** The NTSC copy prints +5A on all of page 1 and on page 2 at R105, Q103, Q104,
+   Q107, R157, R129, R158 and R161; J115 18/19 reach it through L107 and L111. +5B (J115 pin 17
+   through L109) is separate.
+9. **Test points: settled.** The strip beside J101 is test pads with their own lettering (E = EXSEL,
+   I = /EXSEL, EE = VBB and so on), not parts; they stay out of the net list and off the board.
+10. **Placement (Figure 2-5): open.** C200, L111 and L112 were not found on the silkscreen in the
+    second reading either. Both schematics draw C200 ("REF. C200 .001") from the +5A node at J115
+    18/19 to ground, L111 in series with L107 on +5A and L112 with L110 on +12, so their nets are
+    certain; on Figure 2-5 the J115 row holds five beads whose numbers are not legible, two of them
+    probably L111 and L112. The ten designators placed by elimination were not re-checked (Figure
+    2-5 is the only source, at the same resolution).
 
 ## Differences between the simulator's motherboard net list and Atari's schematic
 
@@ -192,7 +243,7 @@ Other differences:
    apart from input order.
 4. Keyboard multiplexers: K0, K1, K2 are on Z104 pins 11, 10, 9 (A, B, C) and K3, K4, K5 on Z103
    pins 11, 10, 9. Simulator: reversed (K0 on pin 9, K2 on pin 11; K3 on pin 9, K5 on pin 11).
-5. R127 is on KR2 and R128 on KR1 as read (low confidence); simulator the other way round.
+5. R127 is on KR2 and R128 on KR1 (confirmed on the NTSC copy); simulator the other way round.
 6. Every keyboard line has a 100 ohm series resistor and a .001 capacitor (R110-R126, C105-C121).
    Simulator: header wired straight to the CD4051s, 17 pins, invented net names.
 7. Controller jacks: paddle lines through 1.8K (R130-R137) with .047 at POKEY and .001 at the jack;
@@ -279,8 +330,15 @@ footprint.
 
 Routed with Freerouting 2.6.0 (25 passes allowed, 8 threads). A first attempt with 0.4 mm tracks
 and 1.4 mm vias stopped with one connection open (Z101 pin 2 to J104 pin U); with the rules above
-the router finished with 0 open and 0 violations. J106 has no nets and the three parked parts are
-left out of the routing.
+the router finished with 0 open and 0 violations. The three parked parts are left out of the routing.
+
+After the second reading the pad nets were changed on the routed board (J106 pins 1-17 and J102 V
+connected, `N_J106_L*` renamed `KB_J106_*`, `N_Z101_12` renamed `EXSEL`; placement untouched) and
+Freerouting 2.6.0 was run again on it with the existing copper in the design file: it routed the
+new connections (0 unrouted). It reported one clearance finding on copper that was already there
+(a track of A10 beside Z101 pin 1); KiCad's DRC finds no clearance error. The session import left
+885 track segments shorter than 0.01 mm (joints of zero length) and two dead-end spurs from the
+optimizer (on N_L103_1 and N_A104_2); these were removed, which changes no connection.
 
 ## Regenerate
 
@@ -301,12 +359,13 @@ left out of the routing.
 The board is **placed from Figure 2-5 and routed with new copper. It is not complete and has not
 been built or simulated.**
 
-- Net list: 257 parts, 259 nets. `check` reports 0 nets different between the generated schematic
-  and `circuit.json`; every pad net on the board file equals `circuit.json` (1061 pads compared).
-  `kicad-cli sch erc` reports library-link findings only (no symbol or footprint library table is
-  installed for the headless run) and one label with a single pin (`N_J102_V`).
-- Routing: 4106 track segments, 174 vias. Freerouting: 0 unrouted, 0 violations.
-- `kicad-cli pcb drc --severity-all`: 427 violations, 6 unconnected pads, 0 footprint errors.
+- Net list: 257 parts, 258 nets. Read twice (see "How the net list was made"); every item under
+  "Known unknowns" is settled or open with its reason. `check` reports 0 nets different between the
+  generated schematic and `circuit.json` (258 nets, 1037 pins); every pad net on the board file
+  equals `circuit.json` (1061 pads compared). `kicad-cli sch erc` reports library-link findings only
+  (no symbol or footprint library table is installed for the headless run).
+- Routing: 4204 track segments, 176 vias. Freerouting: 0 unrouted.
+- `kicad-cli pcb drc --severity-all`: 425 violations, 6 unconnected pads, 0 footprint errors.
   - The 6 unconnected pads are the two pads each of C200, L111 and L112, which are parked off the
     board.
   - 199 `lib_footprint_issues`: no footprint library table in the headless run.
@@ -314,26 +373,24 @@ been built or simulated.**
     than the library courtyards allow, and the cartridge socket footprint's body over Z101, Z102,
     Z105, Z106.
   - 90 `silk_overlap`, 33 `silk_over_copper`: reference text; the silkscreen has not been tidied.
-  - 13 `starved_thermal`: ground pads with one thermal spoke to a pour island.
+  - 11 `starved_thermal`: ground pads with one thermal spoke to a pour island.
   - No clearance, short, track width or hole findings.
-- Not connected by design of this file: all 18 pins of J106 (their numbers are unknown), R129 pins
-  8-10, A104 pins 6-8, and the pins the schematic leaves open.
+- Not connected by design of this file: J106 pin 18, R129 pins 8-10, A104 pins 6-8, and the pins
+  the schematic leaves open.
 - Not placed: C200, L111, L112.
 - The outline is an estimate and there are no mounting holes.
 - `fujibench.com` is on the front silkscreen.
 
-What the routing proves is only that this net list fits this placement on two layers. It does not
-make the net list right: every item under "Known unknowns" still stands.
+What the routing proves is only that this net list fits this placement on two layers. The net
+list rests on two readings of one Atari drawing (in two scans) with Sobola's redraw as a third
+column on the disputed pins; the items still open are listed under "Known unknowns".
 
 To finish, in order:
 
-1. J106 pin numbers, from a legible copy of Figure 2-6, the keyboard documentation or a real board;
-   then route the 17 keyboard lines to the header.
-2. A second, independent reading of Figure 2-6 against `circuit.json`, starting with the list in
-   "Known unknowns".
-3. Locate C200, L111, L112; settle the ten designators placed by elimination.
-4. Board outline, mounting holes and connector setbacks from a real board or a dimensioned drawing;
+1. Locate C200, L111, L112; settle the ten designators placed by elimination.
+2. Board outline, mounting holes and connector setbacks from a real board or a dimensioned drawing;
    a footprint for the 800's own cartridge socket; real D-sub, crystal and inductor patterns.
-5. Compare Figures 2-5 and 2-6 of the SM (NTSC) with the PAL FSM.
-6. Route again after any of the above, tidy the silkscreen, clear the courtyard and thermal
+3. The open items under "Known unknowns" (resistor pack pins, A104 pin 9, J105 pin order, J103's U
+   glyph, orders inside ranges), from a real board or the parts' data sheets.
+4. Route again after any of the above, tidy the silkscreen, clear the courtyard and thermal
    findings, and only then put the board on the bench.
