@@ -43,7 +43,12 @@
  *
  * Parameters (set): "ds" 0-3, "ml" on/off, "pin34" open/ready, "terminator" on/off, "tracks" 40/80,
  * "rpm" (rated speed of this unit, nominal 300), "spinup_ms", "spindown_ms", "index_ms",
- * "door" closed/open. */
+ * "door" closed/open.
+ * Faults (the common ones of real drives; healthy by default): "t00_fault" none/stuck-on/stuck-off
+ * (the track 00 sensor), "t00_cyl" -1..3 (where it reports: 0 aligned, -1 never reached before
+ * the stop), "rails_drag" 1-100 (travel time per track, times the healthy 5.8 ms: hardened grease),
+ * "rails_seized" on/off, "head_gain" 0.05-2 and "head_noise" 0-50 (the read chain, 1 = a clean head:
+ * a dirty or worn head reads lower and noisier, flux.h). */
 #ifndef BLOCKS_FLOPPY525_H
 #define BLOCKS_FLOPPY525_H
 

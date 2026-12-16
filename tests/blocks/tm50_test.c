@@ -256,6 +256,20 @@ int main(void) {
     set("head", "4"); phase(0, 30);
     CHECK(q5_on() == false, "t00_edge 6: still dark at ht 4");
     set("t00_edge", "1.5");
+    /* a dead sensor and a bent flag */
+    set("t00_fault", "dark");
+    set("head", "20"); phase(0, 30);
+    CHECK(!tm50_t00_lit(m) && q5_on() == false, "t00_fault dark: ht 20 dark, NTRACK00 high (looks like track 0)");
+    set("t00_fault", "lit");
+    set("head", "0"); phase(0, 30);
+    CHECK(tm50_t00_lit(m) && q5_on() == true, "t00_fault lit: ht 0 lit, NTRACK00 low (track 0 never found)");
+    bd->t00_led = false; run_ms(1);
+    CHECK(q5_on() == false, "t00_fault lit still needs LED current");
+    bd->t00_led = true;
+    CHECK(block_set(m, "t00_fault", "bent") != NULL, "t00_fault refuses an unknown value");
+    set("t00_fault", "none");
+    set("head", "20"); phase(0, 30);
+    CHECK(q5_on() == true, "t00_fault none: ht 20 lit again");
 
     /* ---- write protect sensor ---- */
     run_ms(1);

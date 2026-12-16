@@ -25,6 +25,10 @@
  *   - Track 00: a flag on the carriage interrupts the J10 light path while the head is below
  *     "t00_edge" half tracks (track 0 and 0.5); "t00_flag" = "blocks" (default, HRM 10.16) or
  *     "passes" (the FSM p. 4-11 waveform labels) chooses which way round.
+ *   - Faults a repair meets: "t00_fault" = "dark" (dead LED, dirty or open photo transistor: the
+ *     sensor never sees light) or "lit" (the flag bent out of the light path: it always does);
+ *     "t00_edge" moved = a misaligned sensor; "friction" = dry, sticky rails (old grease);
+ *     "head_mv" lowered = a dirty or worn head (a weaker signal into the read chain).
  *   - Write protect: the J11 light passes through the disk's notch; a tab over it (or a disk
  *     without a notch) blocks it. No disk: the light passes.
  *   - Diskette enable lever ("lever" down/up): down clamps a disk in on the hub and loads the
@@ -37,7 +41,8 @@
  *     direction, height "head_mv" (an isolated pulse at track 0 and 288 RPM) scaled by the
  *     linear speed under the head, width from flux.h's outer/inner track values.
  *
- * Parameters (set): "lever" down/up, "t00_flag" blocks/passes, "t00_edge" (half tracks),
+ * Parameters (set): "lever" down/up, "t00_flag" blocks/passes, "t00_fault" none/dark/lit,
+ * "t00_edge" (half tracks),
  * "stop" (half tracks), "step_ms", "settle_ms", "friction" (half tracks/s^2, 0 = clean rails),
  * "head_mv", "head" (put the carriage at a half track by hand). */
 #ifndef BLOCKS_TM50_H

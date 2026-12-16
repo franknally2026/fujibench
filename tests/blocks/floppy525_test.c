@@ -496,6 +496,118 @@ static void test_save_load(void) {
     state_out_free(&o);
 }
 
+/* Faults a repair meets: the track 00 sensor stuck or misplaced, sticky or seized rails, a dirty head. */
+static void test_track0_faults(void) {
+    static const char *const on[] = { "t00_fault", "stuck-on" };
+    bench(on, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(25);
+    for (int i = 0; i < 5; i++) step(true, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 5 && seen_low(F34_TRK00), "sensor stuck on: TRACK 00 low on track 5");
+    run_ms(25);
+    step(false, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 5, "sensor stuck on: the step-out inhibit holds the head on track 5 (%d)",
+          floppy525_cylinder(fdd));
+
+    static const char *const off[] = { "t00_fault", "stuck-off" };
+    bench(off, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(1);
+    CHECK(!seen_low(F34_TRK00) && floppy525_cylinder(fdd) == 0, "sensor stuck off: TRACK 00 high on track 0");
+    run_ms(25);
+    for (int i = 0; i < 3; i++) step(false, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 0 && !seen_low(F34_TRK00), "sensor stuck off: a restore runs on into the stop, never finds track 0");
+
+    static const char *const early[] = { "t00_cyl", "1" };
+    bench(early, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(25);
+    for (int i = 0; i < 6; i++) step(true, 6);
+    run_ms(25);
+    int restore = 0;
+    for (; restore < 50 && !seen_low(F34_TRK00); restore++) step(false, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 1 && seen_low(F34_TRK00), "sensor at cylinder 1: a restore stops on track 1 (%d, %d steps)",
+          floppy525_cylinder(fdd), restore);
+    step(false, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 1, "sensor at cylinder 1: the step-out inhibit keeps the head off track 0");
+
+    static const char *const never[] = { "t00_cyl", "-1" };
+    bench(never, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(1);
+    CHECK(!seen_low(F34_TRK00), "sensor never reached: no TRACK 00 on track 0");
+    run_ms(25);
+    for (int i = 0; i < 3; i++) step(false, 6);
+    run_ms(10);
+    CHECK(floppy525_cylinder(fdd) == 0 && !seen_low(F34_TRK00), "sensor never reached: the carriage sits on the stop, still no TRACK 00");
+
+    static const char *const bad[] = { "t00_fault", "wobbly" };
+    CHECK(block_set(fdd, bad[0], bad[1]) != NULL, "t00_fault refuses an unknown value");
+    CHECK(block_set(fdd, "t00_cyl", "4") != NULL, "t00_cyl refuses 4");
+}
+
+static void test_rail_faults(void) {
+    static const char *const drag[] = { "rails_drag", "3" };
+    bench(drag, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(25);
+    host->dir_in = true;
+    run_ms(25);
+    host->step = true; run_us(4); host->step = false;
+    run_ms(6);
+    CHECK(floppy525_cylinder(fdd) == 0, "sticky rails (x3): 6 ms after the step the carriage is still on its way");
+    run_ms(11);
+    CHECK(floppy525_cylinder(fdd) == 0, "sticky rails (x3): still on its way at 17 ms");
+    run_ms(1);
+    CHECK(floppy525_cylinder(fdd) == 1, "sticky rails (x3): arrives at 17.4 ms");
+
+    static const char *const seized[] = { "rails_seized", "on" };
+    bench(seized, 2, true);
+    floppy525_insert_blank(fdd, false);
+    host->ds[0] = true;
+    run_ms(25);
+    for (int i = 0; i < 5; i++) step(true, 6);
+    run_ms(200);
+    CHECK(floppy525_cylinder(fdd) == 0, "seized rails: the head never leaves track 0 (%d)", floppy525_cylinder(fdd));
+}
+
+/* Write a burst, read it back with the given head gain; how many intervals come back off pattern. */
+static int read_back_with_gain(const char *gain, int *n_out, int *wrote_out) {
+    const char *p[] = { "pin34", "ready", "head_gain", gain };
+    bench(p, 4, true);
+    floppy525_insert_blank(fdd, false);
+    spin_to_ready();
+    wait_index();
+    run_ms(1);
+    write_burst(20);
+    *wrote_out = host->n_wd;
+    wait_index();
+    host->n_rd = 0;
+    ps_t t0 = g.now;
+    run_ms(30);
+    return match_pattern(t0, g.now, n_out);
+}
+
+static void test_dirty_head(void) {
+    int n1, w1, n2, w2;
+    int bad1 = read_back_with_gain("1", &n1, &w1);
+    int bad2 = read_back_with_gain("0.2", &n2, &w2);
+    printf("  head_gain 1: %d intervals, %d off; head_gain 0.2: %d intervals, %d off (wrote %d)\n", n1, bad1, n2, bad2, w2);
+    CHECK(bad1 == 0 && n1 > w1 - 5, "a clean head reads the burst back");
+    CHECK(n2 < n1 - 5 || bad2 > 5, "a dirty head (gain 0.2) drops or misplaces pulses");
+    CHECK(block_set(fdd, "head_gain", "0") != NULL, "head_gain refuses 0");
+}
+
 int main(void) {
     test_unpowered();
     test_unselected_drives_nothing();
@@ -509,6 +621,9 @@ int main(void) {
     test_no_12v();
     test_loaded_surface();
     test_save_load();
+    test_track0_faults();
+    test_rail_faults();
+    test_dirty_head();
     if (fdd) FLOPPY525_BLOCK.destroy(fdd);
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

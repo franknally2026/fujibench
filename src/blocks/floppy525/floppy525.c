@@ -37,6 +37,8 @@
 #define R_OUTER_MM     57.150
 #define R_INNER_MM     34.396
 
+enum { T00_OK, T00_STUCK_ON, T00_STUCK_OFF };
+
 typedef struct {
     block_t  blk;
     port_t   ports[2];
@@ -56,6 +58,12 @@ typedef struct {
     double   spin;              /* spindle, fraction of the unit's rated speed */
     double   angle;             /* disk position, samples past the index hole */
     int      cyl, target;       /* carriage position; where the steps have sent it */
+    /* Faults a repair meets (user-set): the track 00 sensor stuck or misplaced, sticky or seized
+     * head rails (old grease), a dirty or worn head (the read chain's gain and noise). */
+    int      t00_fault;         /* T00_OK, T00_STUCK_ON, T00_STUCK_OFF */
+    int      t00_cyl;           /* the cylinder where the sensor reports; -1: never reached */
+    double   rails_drag;        /* travel time per track, times MOVE_MS (1 = healthy) */
+    bool     rails_seized;
     ps_t     move_left;         /* until the carriage reaches the next track toward target */
     ps_t     last_step;
     int      last_dir;
@@ -160,12 +168,13 @@ static void spindle(fdd_t *d, bool driven) {
 
 /* The carriage follows the steps at one track per MOVE_MS, while the stepper has +12 V. */
 static void carriage(fdd_t *d, bool v12) {
-    if (d->target == d->cyl || !v12) return;
-    if (!d->move_left) d->move_left = (ps_t)(MOVE_MS * MS_PS);
+    if (d->target == d->cyl || !v12 || d->rails_seized) return;
+    ps_t travel = (ps_t)(MOVE_MS * d->rails_drag * MS_PS);
+    if (!d->move_left) d->move_left = travel;
     d->move_left = d->move_left > TICK_PS ? d->move_left - TICK_PS : 0;
     if (!d->move_left) {
         d->cyl += d->target > d->cyl ? 1 : -1;
-        if (d->target != d->cyl) d->move_left = (ps_t)(MOVE_MS * MS_PS);
+        if (d->target != d->cyl) d->move_left = travel;
     }
 }
 
@@ -239,7 +248,11 @@ static ps_t fdd_step(block_t *b) {
 
     bool wp = d->disk_in && d->wp_tab;      /* no disk: the notch sensor sees light, [?] */
     bool write_mode = sel && low(d, F34_WGATE) && !wp;      /* [T] p. 116 (5)(b) */
-    bool trk00 = d->cyl == 0 && d->target == 0;
+    /* TRACK 00 from the sensor: where it sits (t00_cyl, 0 when aligned), or stuck either way. The
+     * drive's own step-out inhibit follows the sensor, as on the real unit, so a misplaced
+     * sensor stops a restore early, and one never reached lets the carriage sit on the stop. */
+    bool at_sensor = d->t00_cyl >= 0 && d->cyl == d->t00_cyl && d->target == d->t00_cyl;
+    bool trk00 = d->t00_fault == T00_STUCK_ON ? true : d->t00_fault == T00_STUCK_OFF ? false : at_sensor;
 
     /* STEP: the trailing edge moves the head ([T] p. 116 (4)) */
     bool step_low = low(d, F34_STEP);
@@ -359,6 +372,34 @@ static const char *fdd_set(block_t *b, const char *key, const char *value) {
     if (!strcmp(key, "spinup_ms")) return number(value, 1, 10000, &d->spinup_ms);
     if (!strcmp(key, "spindown_ms")) return number(value, 1, 60000, &d->spindown_ms);
     if (!strcmp(key, "index_ms")) return number(value, 0.1, 50, &d->index_ms);
+    if (!strcmp(key, "t00_fault")) {
+        if (!strcmp(value, "none")) d->t00_fault = T00_OK;
+        else if (!strcmp(value, "stuck-on")) d->t00_fault = T00_STUCK_ON;
+        else if (!strcmp(value, "stuck-off")) d->t00_fault = T00_STUCK_OFF;
+        else return "t00_fault is none, stuck-on or stuck-off";
+        return NULL;
+    }
+    if (!strcmp(key, "t00_cyl")) {
+        double c;
+        const char *why = number(value, -1, 3, &c);
+        if (why) return why;
+        d->t00_cyl = (int)c;
+        return NULL;
+    }
+    if (!strcmp(key, "rails_drag")) return number(value, 1, 100, &d->rails_drag);
+    if (!strcmp(key, "rails_seized")) return onoff(value, &d->rails_seized);
+    if (!strcmp(key, "head_gain")) {
+        double v;
+        const char *why = number(value, 0.05, 2, &v);
+        if (!why) d->head.gain = (float)v;
+        return why;
+    }
+    if (!strcmp(key, "head_noise")) {
+        double v;
+        const char *why = number(value, 0, 50, &v);
+        if (!why) d->head.noise = (float)v;
+        return why;
+    }
     if (!strcmp(key, "door")) {
         if (!strcmp(value, "closed")) d->door_closed = true;
         else if (!strcmp(value, "open")) d->door_closed = false;
@@ -381,6 +422,13 @@ static void fdd_params(block_t *b, void (*put)(void *ctx, const char *key, const
     snprintf(v, sizeof v, "%.17g", d->spindown_ms); put(ctx, "spindown_ms", v);
     snprintf(v, sizeof v, "%.17g", d->index_ms); put(ctx, "index_ms", v);
     put(ctx, "door", d->door_closed ? "closed" : "open");
+    static const char *const t00[] = { "none", "stuck-on", "stuck-off" };
+    put(ctx, "t00_fault", t00[d->t00_fault]);
+    snprintf(v, sizeof v, "%d", d->t00_cyl); put(ctx, "t00_cyl", v);
+    snprintf(v, sizeof v, "%.17g", d->rails_drag); put(ctx, "rails_drag", v);
+    put(ctx, "rails_seized", d->rails_seized ? "on" : "off");
+    snprintf(v, sizeof v, "%.9g", (double)d->head.gain); put(ctx, "head_gain", v);
+    snprintf(v, sizeof v, "%.9g", (double)d->head.noise); put(ctx, "head_noise", v);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -408,6 +456,10 @@ block_t *floppy525_create(void) {
     d->spindown_ms = 500.0;     /* [?] coasting to rest: in neither manual */
     d->index_ms = 3.75;         /* [T] figure 106: 2-5.5 ms; the middle of the range [?] */
     d->door_closed = true;
+    d->t00_fault = T00_OK;
+    d->t00_cyl = 0;
+    d->rails_drag = 1.0;
+    d->rails_seized = false;
     d->index_hole = true;
     flux_head_init(&d->head, 0xF55B1u);
     let_go(d);

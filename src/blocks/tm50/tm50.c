@@ -46,6 +46,7 @@ typedef struct {
     /* parameters */
     bool     lever_down;
     bool     t00_blocks;        /* the flag blocks the light on track 0/0.5 (HRM) */
+    int      t00_fault;         /* 0 none; 1 dark (dead LED, dirty or open photo transistor); 2 lit (flag bent off the path) */
     double   t00_edge, step_ms, settle_ms, friction, head_mv;
     int      stop;
     /* the diskette */
@@ -259,6 +260,8 @@ static ps_t tm50_step(block_t *b) {
     bool led10 = at_least(j10->in[J10_LED_A], S_RES, 1) && at_least(j10->in[J10_LED_K], S_STRONG, 0);
     bool in_window = d->x < d->t00_edge;
     d->t00_lit = led10 && (d->t00_blocks ? !in_window : in_window);
+    if (d->t00_fault == 1) d->t00_lit = false;      /* dark: the light never arrives */
+    else if (d->t00_fault == 2) d->t00_lit = led10; /* lit: nothing ever interrupts it */
     j10->out[J10_PT_E] = d->t00_lit && at_least(j10->in[J10_PT_C], S_RES, 1) ? DRIVE(S_RES, 1) : DRV_Z;
     j10->out[J10_LED_A] = j10->out[J10_LED_K] = j10->out[J10_PT_C] = DRV_Z;
 
@@ -346,6 +349,13 @@ static const char *tm50_set(block_t *b, const char *key, const char *value) {
         else return "t00_flag is blocks or passes";
         return NULL;
     }
+    if (!strcmp(key, "t00_fault")) {
+        if (!strcmp(value, "none")) d->t00_fault = 0;
+        else if (!strcmp(value, "dark")) d->t00_fault = 1;
+        else if (!strcmp(value, "lit")) d->t00_fault = 2;
+        else return "t00_fault is none, dark or lit";
+        return NULL;
+    }
     if (!strcmp(key, "t00_edge")) return number(value, 0, TM50_SLOTS - 1, &d->t00_edge);
     if (!strcmp(key, "stop")) {
         if ((why = number(value, 2, TM50_SLOTS - 1, &x))) return why;
@@ -372,6 +382,8 @@ static void tm50_params(block_t *b, void (*put)(void *ctx, const char *key, cons
     char v[32];
     put(ctx, "lever", d->lever_down ? "down" : "up");
     put(ctx, "t00_flag", d->t00_blocks ? "blocks" : "passes");
+    static const char *const t00f[] = { "none", "dark", "lit" };
+    put(ctx, "t00_fault", t00f[d->t00_fault]);
     snprintf(v, sizeof v, "%.17g", d->t00_edge); put(ctx, "t00_edge", v);
     snprintf(v, sizeof v, "%d", d->stop); put(ctx, "stop", v);
     snprintf(v, sizeof v, "%.17g", d->step_ms); put(ctx, "step_ms", v);
