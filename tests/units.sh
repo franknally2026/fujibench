@@ -27,6 +27,8 @@ run floppy525 -O2 tests/blocks/floppy525_test.c src/blocks/floppy525/floppy525.c
 run cart tests/blocks/cart_test.c src/blocks/cart/cart.c src/graph/graph.c firmware/cart/mapper.c
 run srambo tests/blocks/srambo_test.c src/blocks/srambo/srambo.c src/chips/as6c4008.c src/graph/graph.c
 run u1mb tests/blocks/u1mb_test.c src/blocks/u1mb/u1mb.c src/chips/sst39sf040.c src/chips/as6c4008.c src/graph/graph.c
+# the WD279X floppy controller (Atari 1050's U13) as a model and a 40 pin block, against synthetic flux
+run wd279x tests/blocks/wd279x_test.c src/chips/wd279x.c src/chips/wd1772.c src/blocks/wd279x/wd279x.c src/graph/graph.c -lm
 # Atari 1050 spindle servo: the LM2917 (U5) against its data sheet, the TM50 spindle drive (motor,
 # tach, belt, flywheel), and the closed loop on the 1050's servo parts (-O2: about 25 s of drive time)
 run lm2917 -O2 -D_DEFAULT_SOURCE tests/blocks/lm2917_test.c src/blocks/lm2917/lm2917.c src/analog.c src/graph/graph.c src/graph/state.c -lm
